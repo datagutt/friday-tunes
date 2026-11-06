@@ -1,0 +1,25 @@
+README.md
+  s_a181142da317f3::t_cab8be90e8f5b1 64
+skill/SKILL.md
+  s_a181142da317f3::t_190d1d11f87455 38,65
+src/search/search.ts
+  s_a181142da317f3::t_8094bd8e489083 3,14,146-152,230-234
+test/voices.test.ts
+  s_a181142da317f3::t_37a5dff9390890 154-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "22eac63306459dacfcde0f5dbcfcf815725383ba",
+  "prompts": {},
+  "sessions": {
+    "s_a181142da317f3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6f8d501-4303-4393-980c-5e24581e3512",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Thomas Lekanger <mail@datagutt.no>"
+    }
+  }
+}
