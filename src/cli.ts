@@ -31,6 +31,7 @@ import {
   playlistId,
 } from './spotify/playlist';
 import { isStale, runSync, STEPS } from './sync';
+import { listNever, setNever } from './taste/never';
 import {
   recordTheme,
   setVerdicts,
@@ -300,6 +301,36 @@ const voiceCommand = Command.make(
   ),
 );
 
+const artistNever = Command.make(
+  'never',
+  {
+    artist: Args.text({ name: 'artist' }).pipe(
+      Args.withDescription('Artist name, quoted if it has spaces.'),
+      Args.optional,
+    ),
+    clear: Args.choice([['clear', true]], { name: 'clear' }).pipe(
+      Args.optional,
+    ),
+  },
+  ({ artist, clear }) =>
+    Effect.flatMap(Db, (db) =>
+      Console.log(
+        Option.match(artist, {
+          onNone: () => listNever(db),
+          onSome: (name) => setNever(db, name, Option.isNone(clear)),
+        }),
+      ),
+    ),
+).pipe(
+  Command.withDescription(
+    'Never pick an artist: theme and other searches leave out their songs, and ft search artist marks them. Add clear to undo. Without a name, lists the artists.',
+  ),
+);
+
+const artistCommand = Command.make('artist').pipe(
+  Command.withSubcommands([artistNever]),
+);
+
 const statsCommand = Command.make('stats', {}, () =>
   Effect.flatMap(Db, (db) => Console.log(stats(db))),
 ).pipe(Command.withDescription('Show index coverage and sync ages.'));
@@ -455,6 +486,7 @@ const root = Command.make('ft').pipe(
     themeCommand,
     evalCommand,
     statsCommand,
+    artistCommand,
     voiceCommand,
     playlist,
     schedule,

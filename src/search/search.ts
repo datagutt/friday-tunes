@@ -55,6 +55,16 @@ export const VIBE_MODES: ReadonlySet<Mode> = new Set([
   'about-vibe',
 ]);
 
+// Modes whose query names the artist. A never-pick artist still shows up
+// there, marked, so a direct question gets an answer. Every other search
+// leaves their songs out.
+const ARTIST_LOOKUP_MODES: ReadonlySet<Mode> = new Set(['artist']);
+
+const NEVER_PICK = `exists (select 1 from track_artists nta
+  join artists na on na.id = nta.artist_id
+  join never_artists nn on nn.name_norm = na.name_norm
+  where nta.track_id = t.id)`;
+
 // How many of the closest artists an artist vibe search draws tracks from,
 // and how many tracks each one contributes. A few per artist keeps one
 // prolific artist from filling the list.
@@ -75,6 +85,8 @@ export interface Row {
   readonly vocals: Vocals | null;
   readonly sources: ReadonlyArray<string>;
   readonly tags: ReadonlyArray<string>;
+  /** An artist on the track is on the never-pick list. */
+  readonly never: boolean;
   /** What the song is about, from the summary step. */
   readonly about?: string;
   readonly match?: string;
@@ -161,11 +173,16 @@ const ROW_COLUMNS = `
     select tag from tags where entity = 'track' and entity_id = t.id
     order by weight desc limit 5)) as tags,
   (select summary from summaries sm where sm.track_id = t.id and sm.status = 'hit') as about,
+  ${NEVER_PICK} as never,
   exists (select 1 from track_sources s where s.track_id = t.id and s.source in ${LIBRARY_SOURCES}) as in_library`;
 
 interface RawRow
-  extends Omit<Row, 'sources' | 'tags' | 'spotify_url' | 'about' | 'explicit'> {
+  extends Omit<
+    Row,
+    'sources' | 'tags' | 'spotify_url' | 'about' | 'explicit' | 'never'
+  > {
   explicit: number | null;
+  never: number;
   sources: string | null;
   tags: string | null;
   about: string | null;
@@ -182,6 +199,7 @@ const toRow = ({
 }: RawRow): Row => ({
   ...rest,
   explicit: rest.explicit === null ? null : rest.explicit === 1,
+  never: rest.never === 1,
   artists: rest.artists ?? '',
   spotify_url: rest.spotify_id
     ? `https://open.spotify.com/track/${rest.spotify_id}`
@@ -197,6 +215,7 @@ export const search = (db: Database, options: SearchOptions): Row[] => {
     limit: options.limit,
   };
   const where = [sourceFilter[options.source]];
+  if (!ARTIST_LOOKUP_MODES.has(options.mode)) where.push(`not ${NEVER_PICK}`);
   if (options.minPlays > 0) {
     params.min_plays = options.minPlays;
     where.push(
@@ -328,6 +347,7 @@ export const formatRow = (row: Row) => {
     row.plays > 0 ? `${row.plays} plays` : null,
     row.explicit ? 'explicit' : null,
     row.vocals ? `${row.vocals} vocals` : null,
+    row.never ? 'never pick' : null,
     row.sources.join('+') || 'scrobble',
   ]
     .filter(Boolean)

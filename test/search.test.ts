@@ -3,8 +3,15 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { openDatabase } from '../src/db/db';
 import { addSource, upsertTrack } from '../src/db/library';
 import { rebuildFts } from '../src/search/fts';
-import { ftsQuery, type SearchOptions, search } from '../src/search/search';
+import {
+  formatRow,
+  ftsQuery,
+  type Row,
+  type SearchOptions,
+  search,
+} from '../src/search/search';
 import { listeningBoost, themeSearch } from '../src/search/theme';
+import { setNever } from '../src/taste/never';
 
 const SQLITE_LIB = '/opt/homebrew/opt/sqlite/lib/libsqlite3.dylib';
 let db: Database;
@@ -325,6 +332,20 @@ test('clean leaves out explicit tracks and keeps unknown ones', () => {
   } finally {
     db.run('update tracks set explicit = null');
   }
+});
+
+test('never-pick artists are left out except where the query names them', () => {
+  expect(setNever(db, 'The Beatles', true)).toContain('never picked');
+  try {
+    expect(titles({ query: 'magic*' })).not.toContain('Magical Mystery Tour');
+    const [row] = search(db, { ...defaults, mode: 'artist', query: 'beatles' });
+    expect(row?.never).toBe(true);
+    expect(formatRow(row as Row)).toContain('never pick');
+    expect(setNever(db, 'Nobody Here', true)).toContain('No artist named');
+  } finally {
+    setNever(db, 'the beatles', false);
+  }
+  expect(titles({ query: 'magic*' })).toContain('Magical Mystery Tour');
 });
 
 test('theme search drops tracks closer to an avoided theme than to the vibe', () => {

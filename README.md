@@ -65,6 +65,7 @@ ft search vocals mixed --limit 200
 ft theme --vibe "love song, two people singing to each other" --vocals mixed
 ft voice "Bastian!"
 ft voice "Bastian!" male
+ft artist never "Some Artist"
 ft playlist create --name "Magic" --proposed 506,912,786,1404 \
   --vibe "magical, enchanting" --word magic 506 912 786
 ft playlist add https://open.spotify.com/playlist/... 1602 10239

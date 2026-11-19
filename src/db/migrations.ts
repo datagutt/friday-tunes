@@ -278,4 +278,13 @@ export const migrations: ReadonlyArray<string> = [
   ) without rowid;
   create index theme_tracks_track on theme_tracks(track_id);
   `,
+  `
+  -- Artists the user never wants on a playlist. Keyed by normalized name,
+  -- because one name can have several artist rows.
+  create table never_artists (
+    name_norm text primary key,
+    name text not null,
+    added_at integer not null
+  ) without rowid;
+  `,
 ];
