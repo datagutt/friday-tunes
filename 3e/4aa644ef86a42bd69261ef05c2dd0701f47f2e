@@ -1,0 +1,35 @@
+README.md
+  s_30ff9a947d4443::t_da430a5153bdba 68-69,73,108,110
+skill/SKILL.md
+  s_30ff9a947d4443::t_07680da68fd779 51-54,98
+src/cli.ts
+  s_30ff9a947d4443::t_5923d534f829e4 14,19,31,34-39,41,99,120-125,168-174,176-180,182-186,188-192,194-227,234-235,237,239-240,266-270,273,317-326,332-338,342-373,376,391-402
+src/db/migrations.ts
+  s_30ff9a947d4443::t_2ccd398a978f01 260-280
+src/search/eval.ts
+  s_30ff9a947d4443::t_d4ef9ce2f4f942 2-11,13-16,18,20,22,24-29,32-34,36,43,47,50-53,56-57,59-60,64-75,77-97,99,101-109,112-117,121-135
+src/search/theme.ts
+  s_30ff9a947d4443::t_cfe2354887f3b3 4,19-31,33-34,36-48,54-68,70-73,75-80,134,138-139,143-145,172-184,186-188,190-197,201-204,211,214,222,224-233,261,263,265-292,294-301,305-306,317-319
+src/taste/themes.ts
+  s_30ff9a947d4443::t_b056c88f30c509 1-129
+test/eval.test.ts
+  s_30ff9a947d4443::t_2b51ec232333c9 5,7-12,18,22,27,33-64,67-68,70-71,73-78
+src/embed/vectors.ts
+  s_30ff9a947d4443::t_daabbe6707b12c 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e4aa644ef86a42bd69261ef05c2dd0701f47f2e",
+  "prompts": {},
+  "sessions": {
+    "s_30ff9a947d4443": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "778278de-e5bc-4da1-946c-de22e92684c2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Thomas Lekanger <mail@datagutt.no>"
+    }
+  }
+}
