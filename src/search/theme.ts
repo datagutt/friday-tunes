@@ -3,6 +3,12 @@ import { Effect } from 'effect';
 import { embed } from '../embed/ollama';
 import { cosineDistance, embeddingReader } from '../embed/vectors';
 import { songKey } from '../normalize';
+import {
+  loadTasteModel,
+  scoreTracks,
+  type Taste,
+  tasteFactor,
+} from '../taste/model';
 import type { Vocals } from '../voices/voices';
 import {
   type Mode,
@@ -51,6 +57,8 @@ export interface RankParams {
 // with the log of plays and stays small next to the signals: 75 plays add
 // about a third, so fit still decides. A track that is neither liked nor
 // played usually came in with an imported playlist or an artist catalog.
+//
+// `ft learn` checks these against recorded themes and suggests new values.
 export const RANK_PARAMS: RankParams = {
   weights: {
     vibe: 2,
@@ -265,7 +273,11 @@ export const collectCandidates = (
     .map((entry) => ({ ...entry, songKey: songKey(entry.row.title) }));
 };
 
-const scoreCandidate = (candidate: Candidate, params: RankParams) => {
+const scoreCandidate = (
+  candidate: Candidate,
+  params: RankParams,
+  taste: Taste | undefined,
+) => {
   const groups = new Map<string, number>();
   for (const { mode, group, rank } of candidate.hits) {
     const score = params.weights[mode] / (RRF_K + rank + 1);
@@ -273,7 +285,8 @@ const scoreCandidate = (candidate: Candidate, params: RankParams) => {
   }
   return (
     [...groups.values()].reduce((sum, s) => sum + s, 0) *
-    listeningBoost(candidate.row, params)
+    listeningBoost(candidate.row, params) *
+    tasteFactor(taste, candidate.row.id)
   );
 };
 
@@ -284,12 +297,13 @@ const scoreCandidate = (candidate: Candidate, params: RankParams) => {
 export const rankCandidates = (
   candidates: ReadonlyArray<Candidate>,
   params: RankParams,
+  taste: Taste | undefined,
   limit: number,
 ): ThemeRow[] => {
   const ranked = candidates
     .map((candidate) => ({
       candidate,
-      score: scoreCandidate(candidate, params),
+      score: scoreCandidate(candidate, params, taste),
     }))
     .sort(
       (a, b) =>
@@ -315,5 +329,16 @@ export const rankCandidates = (
   );
 };
 
-export const themeSearch = (db: Database, options: ThemeOptions) =>
-  rankCandidates(collectCandidates(db, options), RANK_PARAMS, options.limit);
+export const themeSearch = (db: Database, options: ThemeOptions) => {
+  const candidates = collectCandidates(db, options);
+  const stored = loadTasteModel(db);
+  const taste = stored && {
+    scores: scoreTracks(
+      db,
+      stored.model,
+      candidates.map((c) => c.row.id),
+    ),
+    strength: stored.strength,
+  };
+  return rankCandidates(candidates, RANK_PARAMS, taste, options.limit);
+};

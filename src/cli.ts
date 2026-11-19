@@ -31,6 +31,7 @@ import {
   playlistId,
 } from './spotify/playlist';
 import { isStale, runSync, STEPS } from './sync';
+import { learn } from './taste/learn';
 import { listNever, setNever } from './taste/never';
 import {
   recordTheme,
@@ -167,7 +168,7 @@ const searchCommand = Command.make(
 ).pipe(Command.withDescription('Search the index.'));
 
 // The arguments a theme search runs with. `ft playlist create` takes them
-// too, so the theme can be searched again by ft eval.
+// too, so the theme can be searched again by ft eval and ft learn.
 const themeQueryOptions = {
   vibe: Options.text('vibe').pipe(
     Options.optional,
@@ -271,7 +272,18 @@ const evalCommand = Command.make('eval', {}, () =>
   }),
 ).pipe(
   Command.withDescription(
-    'Score ft theme against recorded themes: how many kept songs rank in the top 20 and 50.',
+    'Score ft theme against recorded themes: how many kept songs rank in the top 20 and 50. The taste model is left out.',
+  ),
+);
+
+const learnCommand = Command.make('learn', {}, () =>
+  Effect.gen(function* () {
+    const db = yield* Db;
+    yield* Console.log(yield* learn(db));
+  }),
+).pipe(
+  Command.withDescription(
+    'Fit ranking weights and a taste model on recorded themes. Suggests weights and saves the taste model only when they beat the current ranking on themes left out of the fit.',
   ),
 );
 
@@ -354,7 +366,7 @@ const parseIds = (text: string) => {
 };
 
 // Every playlist made here is a theme, recorded with what was proposed and
-// what was kept, so ft eval can score the search against the verdict.
+// what was kept, so ft learn can learn from the verdict.
 const playlistCreate = Command.make(
   'create',
   {
@@ -485,6 +497,7 @@ const root = Command.make('ft').pipe(
     searchCommand,
     themeCommand,
     evalCommand,
+    learnCommand,
     statsCommand,
     artistCommand,
     voiceCommand,

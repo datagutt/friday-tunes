@@ -23,7 +23,8 @@ export interface ThemeScore {
   readonly found: Readonly<Record<number, number>>;
   /**
    * Mean of 1 / log2(rank + 1) over kept songs, 0 for a miss. Unlike
-   * recall it moves when a song climbs from rank 40 to 10.
+   * recall it moves when a song climbs from rank 40 to 10, which makes it
+   * the quantity ft learn tunes against.
    */
   readonly gain: number;
   readonly misses: ReadonlyArray<{ id: number; rank?: number }>;
@@ -124,13 +125,16 @@ export const replayTheme = (db: Database, theme: RecordedTheme) =>
 export const replayableThemes = (db: Database) =>
   loadThemes(db).filter((t) => replayable(t.query) && t.kept.length > 0);
 
+// The taste model is left out: it was trained on these same themes, so it
+// would score them better than it scores a new one. ft learn reports its
+// effect on themes it did not see.
 export const runEval = (db: Database) =>
   Effect.forEach(replayableThemes(db), (theme) =>
     Effect.map(replayTheme(db, theme), (candidates) =>
       scoreRanking(
         theme.name,
         theme.kept,
-        rankCandidates(candidates, RANK_PARAMS, DEPTH),
+        rankCandidates(candidates, RANK_PARAMS, undefined, DEPTH),
       ),
     ),
   );

@@ -1,0 +1,71 @@
+import { expect, test } from 'bun:test';
+import type { Row } from '../src/search/search';
+import {
+  type Candidate,
+  RANK_PARAMS,
+  rankCandidates,
+} from '../src/search/theme';
+import { keepProbability, type Sample, trainTaste } from '../src/taste/model';
+
+const unit = (values: number[]) => {
+  const norm = Math.hypot(...values);
+  return new Float32Array(values.map((v) => v / norm));
+};
+
+test('the taste model separates kept from passed songs along their embeddings', () => {
+  // Kept songs lean toward the first axis, passed ones toward the second,
+  // and all share a large common direction like real embeddings do.
+  const samples: Sample[] = [
+    ...[0.3, 0.35, 0.4].map((a) => ({
+      x: unit([a, 0.05, 1]),
+      kept: true,
+      weight: 1,
+    })),
+    ...[0.3, 0.35, 0.4, 0.32, 0.38, 0.33].map((b) => ({
+      x: unit([0.05, b, 1]),
+      kept: false,
+      weight: 1,
+    })),
+  ];
+  const model = trainTaste(samples, 0.001);
+  if (!model) throw new Error('no model');
+  expect(keepProbability(model, unit([0.35, 0.05, 1]))).toBeGreaterThan(0.6);
+  expect(keepProbability(model, unit([0.05, 0.35, 1]))).toBeLessThan(0.4);
+  expect(
+    trainTaste(
+      samples.filter((s) => s.kept),
+      0.001,
+    ),
+  ).toBeUndefined();
+});
+
+test('taste moves a candidate within its strength', () => {
+  const candidate = (id: number, rank: number): Candidate => ({
+    row: { id, title: `Song ${id}`, plays: 1, sources: [] } as unknown as Row,
+    songKey: `song ${id}`,
+    hits: [{ mode: 'vibe', group: 'vibe', rank }],
+    signals: ['vibe'],
+  });
+  const candidates = [candidate(1, 0), candidate(2, 1)];
+  const order = (scores: Map<number, number>, strength: number) =>
+    rankCandidates(candidates, RANK_PARAMS, { scores, strength }, 10).map(
+      (r) => r.id,
+    );
+  const preferSecond = new Map([
+    [1, 0.1],
+    [2, 0.9],
+  ]);
+  expect(
+    rankCandidates(candidates, RANK_PARAMS, undefined, 10).map((r) => r.id),
+  ).toEqual([1, 2]);
+  expect(order(preferSecond, 0.3)).toEqual([2, 1]);
+  // A weak taste cannot overturn a clear difference in fit.
+  expect(
+    rankCandidates(
+      [candidate(1, 0), candidate(2, 150)],
+      RANK_PARAMS,
+      { scores: preferSecond, strength: 0.1 },
+      10,
+    ).map((r) => r.id),
+  ).toEqual([1, 2]);
+});

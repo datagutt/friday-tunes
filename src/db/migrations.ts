@@ -287,4 +287,17 @@ export const migrations: ReadonlyArray<string> = [
     added_at integer not null
   ) without rowid;
   `,
+  `
+  -- The taste model ft learn fits: a linear score over track embeddings
+  -- that tells songs the user keeps from ones they pass over. Strength is
+  -- how far it may move a theme score. No row means no model.
+  create table taste_model (
+    id integer primary key check (id = 1),
+    weights blob not null,
+    bias real not null,
+    strength real not null,
+    themes integer not null,
+    trained_at integer not null
+  );
+  `,
 ];

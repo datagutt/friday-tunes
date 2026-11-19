@@ -72,6 +72,7 @@ ft playlist add https://open.spotify.com/playlist/... 1602 10239
 ft playlist remove https://open.spotify.com/playlist/... 1602
 ft stats
 ft eval
+ft learn
 ```
 
 A search runs a quick sync first when the index is more than 12 hours old. Pass `--no-sync` to skip it.
@@ -104,11 +105,18 @@ bun run typecheck
 bun run lint
 ```
 
-### Measuring search quality
+### Measuring and learning from themes
 
 Every `ft playlist create` records a theme: the playlist, the `ft theme` arguments that found its songs, the songs kept and the songs proposed but turned down. `ft playlist add` and `remove` on that playlist update the verdicts. The skill passes the arguments and `--proposed`.
 
 `ft eval` replays every recorded theme with search arguments and reports how many kept songs rank in the top 20 and top 50, plus a gain score that also rewards a song moving from rank 40 to 10. Measure a change to the weights or the embedded text with it before keeping it.
+
+`ft learn` tries two things against the recorded themes, each judged on themes it did not see: it fits every theme but one, scores the one left out, and repeats for each.
+
+- **Ranking weights.** A search over the signal weights and the plays and liked boosts in `RANK_PARAMS` (`src/search/theme.ts`). When the fitted values beat the current ones, it prints them. Copy them into the code by hand, so every change to the ranking is a reviewed commit.
+- **Taste model.** A logistic regression over track embeddings that tells songs the user kept from songs they turned down or passed over in the same theme. It only reorders what the theme search found, by at most its strength in either direction. `ft learn` saves it only when it beats ranking without it, and deletes the old one otherwise. It also prints which genres the model favors among played songs, so a model that only learned one genre is easy to spot.
+
+`ft learn` needs three recorded themes with search arguments and takes about a minute. `ft eval` leaves the taste model out, because it was trained on the same themes.
 
 ## License
 
