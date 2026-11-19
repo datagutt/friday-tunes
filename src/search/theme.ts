@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { Effect } from 'effect';
 import { embed } from '../embed/ollama';
+import { cosineDistance, embeddingReader } from '../embed/vectors';
 import { songKey } from '../normalize';
 import type { Vocals } from '../voices/voices';
 import {
@@ -15,38 +16,68 @@ import {
 // paper; it keeps one list's top hit from outweighing broad agreement.
 const RRF_K = 60;
 
-// Weight scales a signal's RRF score; depth is how many candidates it adds.
-// The vibe signals carry a theme's mood and count double. Lyrics and Genius
-// notes match common words almost anywhere ("fall", "rain"), so only their
-// best hits count. Genius notes also hold release dates and chart trivia,
-// where month and season words match by accident. Summaries are short and
-// on topic, so a word in one is better evidence than a word in the lyrics.
-const SIGNALS = {
-  vibe: { weight: 2, depth: 200 },
-  'about-vibe': { weight: 2, depth: 200 },
-  'artist-vibe': { weight: 2, depth: 200 },
-  title: { weight: 1, depth: 200 },
-  lyrics: { weight: 1, depth: 50 },
-  meaning: { weight: 0.5, depth: 50 },
-  about: { weight: 1, depth: 100 },
-  tag: { weight: 1, depth: 200 },
-} satisfies Partial<Record<Mode, { weight: number; depth: number }>>;
+// How many candidates each signal adds. Lyrics and Genius notes match
+// common words almost anywhere ("fall", "rain"), so only their best hits
+// count.
+const DEPTH = {
+  vibe: 200,
+  'about-vibe': 200,
+  'artist-vibe': 200,
+  title: 200,
+  lyrics: 50,
+  meaning: 50,
+  about: 100,
+  tag: 200,
+} satisfies Partial<Record<Mode, number>>;
 
-type SignalMode = keyof typeof SIGNALS;
+export type SignalMode = keyof typeof DEPTH;
+export const SIGNAL_MODES = Object.keys(DEPTH) as ReadonlyArray<SignalMode>;
 
+export interface RankParams {
+  /** Scales each signal's RRF score. */
+  readonly weights: Readonly<Record<SignalMode, number>>;
+  readonly playsBoost: number;
+  readonly likedBoost: number;
+  readonly unplayed: number;
+}
+
+// The vibe signals carry a theme's mood and count double. Genius notes
+// hold release dates and chart trivia, where month and season words match
+// by accident. Summaries are short and on topic, so a word in one is
+// better evidence than a word in the lyrics.
+//
 // A playlist is played to a room of coworkers, so a song the user knows
 // beats an equally fitting one they never listened to. The boost grows
 // with the log of plays and stays small next to the signals: 75 plays add
 // about a third, so fit still decides. A track that is neither liked nor
 // played usually came in with an imported playlist or an artist catalog.
-const PLAYS_BOOST = 0.08;
-const LIKED_BOOST = 0.1;
-const UNPLAYED = 0.9;
+export const RANK_PARAMS: RankParams = {
+  weights: {
+    vibe: 2,
+    'about-vibe': 2,
+    'artist-vibe': 2,
+    title: 1,
+    lyrics: 1,
+    meaning: 0.5,
+    about: 1,
+    tag: 1,
+  },
+  playsBoost: 0.08,
+  likedBoost: 0.1,
+  unplayed: 0.9,
+};
 
-export const listeningBoost = (row: Pick<Row, 'plays' | 'sources'>) => {
+export const listeningBoost = (
+  row: Pick<Row, 'plays' | 'sources'>,
+  params: RankParams = RANK_PARAMS,
+) => {
   const liked = row.sources.includes('liked');
-  if (row.plays === 0 && !liked) return UNPLAYED;
-  return 1 + PLAYS_BOOST * Math.log1p(row.plays) + (liked ? LIKED_BOOST : 0);
+  if (row.plays === 0 && !liked) return params.unplayed;
+  return (
+    1 +
+    params.playsBoost * Math.log1p(row.plays) +
+    (liked ? params.likedBoost : 0)
+  );
 };
 
 export interface ThemeOptions {
@@ -95,44 +126,23 @@ export const themeVectors = (
     };
   });
 
-const cosineDistance = (a: Float32Array, b: Float32Array) => {
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i] ?? 0;
-    const y = b[i] ?? 0;
-    dot += x * y;
-    na += x * x;
-    nb += y * y;
-  }
-  return 1 - dot / Math.sqrt(na * nb);
-};
-
 // A track is judged in both embedding spaces it has: its own text and its
 // summary. Either one leaning toward an avoided theme is enough, because
 // the summary often names the holiday where the lyrics do not.
 const leansAway = (
   db: Database,
-  ids: ReadonlyArray<number>,
+  ids: Iterable<number>,
   vibe: Float32Array,
   avoid: ReadonlyArray<Float32Array>,
 ) => {
-  const lookups = ['vec_tracks', 'vec_summaries'].map((table) =>
-    db.query<{ embedding: Uint8Array }, [number]>(
-      `select embedding from ${table} where track_id = ?`,
-    ),
+  const readers = (['vec_tracks', 'vec_summaries'] as const).map((table) =>
+    embeddingReader(db, table),
   );
   const away = new Set<number>();
   for (const id of ids) {
-    for (const lookup of lookups) {
-      const blob = lookup.get(id)?.embedding;
-      if (!blob) continue;
-      const embedding = new Float32Array(
-        blob.buffer,
-        blob.byteOffset,
-        blob.byteLength / 4,
-      );
+    for (const read of readers) {
+      const embedding = read(id);
+      if (!embedding) continue;
       const toVibe = cosineDistance(embedding, vibe);
       if (avoid.some((a) => cosineDistance(embedding, a) < toVibe)) {
         away.add(id);
@@ -159,35 +169,49 @@ export interface ThemeRow extends Row {
   readonly versions?: ReadonlyArray<ThemeVersion>;
 }
 
+/** A track some signal found, before any weights apply. */
+export interface Candidate {
+  readonly row: Row;
+  /** Covers and versions of one song share this key. */
+  readonly songKey: string;
+  readonly hits: ReadonlyArray<{
+    readonly mode: SignalMode;
+    readonly group: string;
+    readonly rank: number;
+  }>;
+  readonly signals: ReadonlyArray<string>;
+}
+
 // No single signal is reliable: tags are sparse, lyrics, Genius notes and
-// summaries cover part of the library, titles are literal, and track embeddings drift
-// toward title words. A track that several signals agree on ranks first.
+// summaries cover part of the library, titles are literal, and track
+// embeddings drift toward title words. A track that several signals agree
+// on ranks first.
 //
-// One word searched in title, lyrics, Genius notes and summaries is one piece of
-// evidence, not three, so a word's fields share a group and only the best
-// of them counts. Otherwise a song that mentions "rain" in passing outranks
-// one the vibe search found.
-export const themeSearch = (db: Database, options: ThemeOptions) => {
+// One word searched in title, lyrics, Genius notes and summaries is one
+// piece of evidence, not three, so a word's fields share a group and only
+// the best of them counts. Otherwise a song that mentions "rain" in passing
+// outranks one the vibe search found.
+export const collectCandidates = (
+  db: Database,
+  options: ThemeOptions,
+): Candidate[] => {
   const avoidVectors = options.avoidVectors ?? [];
   if (avoidVectors.length > 0 && !options.vector)
     throw new Error('Avoiding a theme needs a vibe to compare against');
-  const lists: Array<{
-    signal: string;
-    group: string;
-    weight: number;
-    rows: Row[];
-  }> = [];
+  const found = new Map<
+    number,
+    { row: Row; hits: Candidate['hits'][number][]; signals: string[] }
+  >();
   const run = (
     mode: SignalMode,
     query: string,
     group: string,
     vectors: Pick<SearchOptions, 'vector' | 'trackVector'> = {},
   ) => {
-    const { weight, depth } = SIGNALS[mode];
-    const searchOptions: SearchOptions = {
+    const rows = search(db, {
       mode,
       query,
-      limit: depth,
+      limit: DEPTH[mode],
       source: options.source,
       minPlays: options.minPlays,
       substring: false,
@@ -195,9 +219,18 @@ export const themeSearch = (db: Database, options: ThemeOptions) => {
       clean: options.clean,
       vocals: options.vocals,
       ...vectors,
-    };
+    });
     const signal = mode.endsWith('vibe') ? mode : `${mode}:${query}`;
-    lists.push({ signal, group, weight, rows: search(db, searchOptions) });
+    rows.forEach((row, rank) => {
+      const entry = found.get(row.id) ?? { row, hits: [], signals: [] };
+      entry.hits.push({ mode, group, rank });
+      entry.signals.push(signal);
+      // Keep a lyrics or Genius snippet if any signal produced one. A
+      // summary snippet would repeat the row's `about`.
+      if (row.match && !entry.row.match && !signal.startsWith('about:'))
+        entry.row = { ...entry.row, match: row.match };
+      found.set(row.id, entry);
+    });
   };
 
   if (options.vector) {
@@ -223,56 +256,54 @@ export const themeSearch = (db: Database, options: ThemeOptions) => {
   }
   for (const tag of options.tags) run('tag', tag, `tag:${tag}`);
 
-  interface Fused {
-    row: Row;
-    groups: Map<string, number>;
-    signals: string[];
-  }
-  const fused = new Map<number, Fused>();
-  for (const { signal, group, weight, rows } of lists) {
-    rows.forEach((row, rank) => {
-      const entry: Fused = fused.get(row.id) ?? {
-        row,
-        groups: new Map(),
-        signals: [],
-      };
-      const score = weight / (RRF_K + rank + 1);
-      entry.groups.set(group, Math.max(entry.groups.get(group) ?? 0, score));
-      entry.signals.push(signal);
-      // Keep a lyrics or Genius snippet if any signal produced one. A
-      // summary snippet would repeat the row's `about`.
-      if (row.match && !entry.row.match && !signal.startsWith('about:'))
-        entry.row = { ...entry.row, match: row.match };
-      fused.set(row.id, entry);
-    });
-  }
-
-  // A song often appears as the original, covers and live versions. Only
-  // the best ranked one takes a place in the list; the others ride along,
-  // so a playlist does not get the same song three times but the choice
-  // stays visible.
   const away =
     options.vector && avoidVectors.length > 0
-      ? leansAway(db, [...fused.keys()], options.vector, avoidVectors)
+      ? leansAway(db, found.keys(), options.vector, avoidVectors)
       : new Set<number>();
-  const songs = new Map<string, { row: ThemeRow; versions: ThemeVersion[] }>();
-  const ranked = [...fused.values()]
+  return [...found.values()]
     .filter((entry) => !away.has(entry.row.id))
-    .map((entry) => ({
-      ...entry,
-      score:
-        [...entry.groups.values()].reduce((sum, s) => sum + s, 0) *
-        listeningBoost(entry.row),
+    .map((entry) => ({ ...entry, songKey: songKey(entry.row.title) }));
+};
+
+const scoreCandidate = (candidate: Candidate, params: RankParams) => {
+  const groups = new Map<string, number>();
+  for (const { mode, group, rank } of candidate.hits) {
+    const score = params.weights[mode] / (RRF_K + rank + 1);
+    groups.set(group, Math.max(groups.get(group) ?? 0, score));
+  }
+  return (
+    [...groups.values()].reduce((sum, s) => sum + s, 0) *
+    listeningBoost(candidate.row, params)
+  );
+};
+
+// A song often appears as the original, covers and live versions. Only
+// the best ranked one takes a place in the list; the others ride along,
+// so a playlist does not get the same song three times but the choice
+// stays visible.
+export const rankCandidates = (
+  candidates: ReadonlyArray<Candidate>,
+  params: RankParams,
+  limit: number,
+): ThemeRow[] => {
+  const ranked = candidates
+    .map((candidate) => ({
+      candidate,
+      score: scoreCandidate(candidate, params),
     }))
-    .sort((a, b) => b.score - a.score || b.row.plays - a.row.plays);
-  for (const { row, score, signals } of ranked) {
-    const key = songKey(row.title);
-    const song = songs.get(key);
+    .sort(
+      (a, b) =>
+        b.score - a.score || b.candidate.row.plays - a.candidate.row.plays,
+    );
+  const songs = new Map<string, { row: ThemeRow; versions: ThemeVersion[] }>();
+  for (const { candidate, score } of ranked) {
+    const { row, signals } = candidate;
+    const song = songs.get(candidate.songKey);
     if (song) {
       const { id, title, artists, plays, sources } = row;
       song.versions.push({ id, title, artists, plays, sources });
-    } else if (songs.size < options.limit) {
-      songs.set(key, {
+    } else if (songs.size < limit) {
+      songs.set(candidate.songKey, {
         row: { ...row, score: Number(score.toFixed(4)), signals },
         versions: [],
       });
@@ -283,3 +314,6 @@ export const themeSearch = (db: Database, options: ThemeOptions) => {
       versions.length ? { ...row, versions } : row,
   );
 };
+
+export const themeSearch = (db: Database, options: ThemeOptions) =>
+  rankCandidates(collectCandidates(db, options), RANK_PARAMS, options.limit);

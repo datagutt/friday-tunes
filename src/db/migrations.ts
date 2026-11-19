@@ -257,4 +257,25 @@ export const migrations: ReadonlyArray<string> = [
   drop table track_singers;
   update genius set credits_at = null;
   `,
+  `
+  -- A theme and how it ended: the playlist ft made for it, the ft theme
+  -- arguments that found its songs (JSON, replayed by ft eval and ft learn)
+  -- and a verdict per track. Kept means on the playlist. Dropped means
+  -- proposed and turned down, or removed from the playlist later.
+  create table themes (
+    id integer primary key,
+    name text not null,
+    description text not null default '',
+    playlist_id text unique,
+    query text not null default '{}',
+    created_at integer not null
+  );
+  create table theme_tracks (
+    theme_id integer not null references themes(id) on delete cascade,
+    track_id integer not null references tracks(id) on delete cascade,
+    verdict text not null check (verdict in ('kept', 'dropped')),
+    primary key (theme_id, track_id)
+  ) without rowid;
+  create index theme_tracks_track on theme_tracks(track_id);
+  `,
 ];

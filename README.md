@@ -65,10 +65,12 @@ ft search vocals mixed --limit 200
 ft theme --vibe "love song, two people singing to each other" --vocals mixed
 ft voice "Bastian!"
 ft voice "Bastian!" male
-ft playlist create --name "Magic" 506 912 786
+ft playlist create --name "Magic" --proposed 506,912,786,1404 \
+  --vibe "magical, enchanting" --word magic 506 912 786
 ft playlist add https://open.spotify.com/playlist/... 1602 10239
 ft playlist remove https://open.spotify.com/playlist/... 1602
 ft stats
+ft eval
 ```
 
 A search runs a quick sync first when the index is more than 12 hours old. Pass `--no-sync` to skip it.
@@ -103,25 +105,9 @@ bun run lint
 
 ### Measuring search quality
 
-`ft theme` has no trained model, only signal weights and the text that gets embedded. Measure a change before keeping it. `ft eval` replays past themes from `data/eval.json` and reports how many of the tracks that made each final playlist rank in the top 20 and top 50. Each entry holds the theme, the `ft theme` arguments an agent would pass for it, and the approved tracks as Spotify links or title and artist pairs:
+Every `ft playlist create` records a theme: the playlist, the `ft theme` arguments that found its songs, the songs kept and the songs proposed but turned down. `ft playlist add` and `remove` on that playlist update the verdicts. The skill passes the arguments and `--proposed`.
 
-```json
-[
-  {
-    "theme": "(Nobel) Peace (Prize)",
-    "vibe": "songs about war and peace, anti-war protest",
-    "sound": "60s folk rock, protest folk",
-    "words": ["war", "peace", "bomb", "fred"],
-    "source": "any",
-    "tracks": [
-      "https://open.spotify.com/track/...",
-      { "title": "99 Luftballons", "artist": "Nena" }
-    ]
-  }
-]
-```
-
-Tracks the index does not hold are listed as `not in index` and left out of the score, since no search could find them.
+`ft eval` replays every recorded theme with search arguments and reports how many kept songs rank in the top 20 and top 50, plus a gain score that also rewards a song moving from rank 40 to 10. Measure a change to the weights or the embedded text with it before keeping it.
 
 ## License
 

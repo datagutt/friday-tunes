@@ -48,8 +48,10 @@ Read the default text output: a short block per track. It starts with the index'
 - A trailing `*` on a word is a prefix match. Quote it so the shell does not expand it: `ft search title 'witch*'`.
 - `ft voice "<artist>"` shows an artist's voice and where it came from. `ft voice "<artist>" female|male|mixed|nonbinary` sets it by hand, and `clear` removes the manual entry. Set it when the user tells you who sings, so the next search knows.
 - `ft stats`: shows what is indexed and how old the sync is. Run it first if results look thin.
-- `ft playlist create --name "<name>" --description "<text>" <id> <id> ...`: resolves Spotify IDs for scrobble-only tracks and creates a private playlist. It prints the link and any tracks that are not on Spotify.
-- `ft playlist add <link> <id> ...` and `ft playlist remove <link> <id> ...`: change an existing playlist. The link can be a URL, URI or bare ID. Use these when the user asks for more or fewer songs, instead of creating a new playlist.
+- `ft playlist create --name "<name>" --description "<text>" --proposed "<id>,<id>,..." <theme arguments> <id> <id> ...`: resolves Spotify IDs for scrobble-only tracks, creates a private playlist and records the theme. It prints the link and any tracks that are not on Spotify. Recorded themes are what `ft eval` scores:
+  - `--proposed`: every track ID you showed the user, including ones they removed. A proposed track left out of the playlist counts as turned down.
+  - Theme arguments: the `--vibe`, `--sound`, `--avoid`, `--word`, `--tag`, `--exclude-tag`, `--vocals`, `--clean` and `--source` of the `ft theme` call that found most of the list. When you ran several, pass the most complete one.
+- `ft playlist add <link> <id> ...` and `ft playlist remove <link> <id> ...`: change an existing playlist. The link can be a URL, URI or bare ID. Use these when the user asks for more or fewer songs, instead of creating a new playlist. On a recorded theme, added songs count as kept and removed songs as turned down.
 - For a track that is not on Spotify, the playlist commands list other indexed versions of the same song (`other versions: Creedence Clearwater Revival (28607)`). Offer one of those as a replacement.
 
 A search runs a quick sync first when the index is more than 12 hours old. Its progress goes to stderr. If Spotify or Last.fm is not authorized, the search warns and uses the existing index.
@@ -93,7 +95,7 @@ A search runs a quick sync first when the index is more than 12 hours old. Its p
    - Aim for 30 to 50 tracks unless the user asks for a different size.
    - Group the tracks into 3 to 6 sub-vibes. Order the groups so the playlist flows.
 5. Show the grouped list as "Title (Artist)". Name the notable songs you left out and why. Ask before you create anything.
-6. After the user approves, run `ft playlist create`. Use the theme as the name, with emojis if the theme had them. Put the theme text and the date in the description. Return the link. Also list the tracks the command reports as not on Spotify, with the other versions it suggests.
+6. After the user approves, run `ft playlist create` with `--proposed` and the theme arguments. Use the theme as the name, with emojis if the theme had them. Put the theme text and the date in the description. Leave songs coworkers already posted out of `--proposed`: they were not turned down. Return the link. Also list the tracks the command reports as not on Spotify, with the other versions it suggests.
 7. Later changes go through `ft playlist add` and `ft playlist remove` on the same link.
 
 ## When the index is wrong

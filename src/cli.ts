@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { Args, Command, Options } from '@effect/cli';
 import { BunContext, BunRuntime } from '@effect/platform-bun';
 import {
@@ -8,17 +7,16 @@ import {
   Layer,
   Logger,
   Option,
-  Schema,
 } from 'effect';
-import { dataDir } from './config';
 import { Db, DbLive } from './db/db';
 import { embed } from './embed/ollama';
 import { install, runNow, uninstall } from './schedule';
-import { EvalFile, formatReport, runEval } from './search/eval';
+import { formatReport, runEval, trackLabel } from './search/eval';
 import {
   formatRow,
   MODES,
   SOURCE_FILTERS,
+  type SourceFilter,
   search,
   VIBE_MODES,
 } from './search/search';
@@ -30,10 +28,17 @@ import {
   changePlaylist,
   createPlaylist,
   type Missing,
+  playlistId,
 } from './spotify/playlist';
 import { isStale, runSync, STEPS } from './sync';
+import {
+  recordTheme,
+  setVerdicts,
+  type ThemeQuery,
+  unknownTracks,
+} from './taste/themes';
 import { setManualVoice, showVoice } from './voices/manual';
-import { VOCALS, VOICES, type Voice } from './voices/voices';
+import { VOCALS, VOICES, type Vocals, type Voice } from './voices/voices';
 
 const auth = Command.make('auth', {}, () =>
   authorize.pipe(Effect.zipRight(Console.log('Spotify authorized.'))),
@@ -91,12 +96,10 @@ const syncIfStale = (noSync: boolean) =>
     );
   });
 
-const commonSearchOptions = {
-  limit: Options.integer('limit').pipe(Options.withDefault(50)),
+const filterOptions = {
   source: Options.choice('source', SOURCE_FILTERS).pipe(
     Options.withDefault('any' as const),
   ),
-  minPlays: Options.integer('min-plays').pipe(Options.withDefault(0)),
   excludeTags: Options.text('exclude-tag').pipe(
     Options.repeated,
     Options.withDescription(
@@ -114,6 +117,12 @@ const commonSearchOptions = {
       'Only songs sung by women and men together (mixed), or by women or men only. Songs with unknown singers are left out.',
     ),
   ),
+};
+
+const commonSearchOptions = {
+  ...filterOptions,
+  limit: Options.integer('limit').pipe(Options.withDefault(50)),
+  minPlays: Options.integer('min-plays').pipe(Options.withDefault(0)),
   json: Options.boolean('json'),
   noSync: Options.boolean('no-sync').pipe(
     Options.withDescription('Skip the automatic quick sync of a stale index.'),
@@ -156,52 +165,79 @@ const searchCommand = Command.make(
     }),
 ).pipe(Command.withDescription('Search the index.'));
 
+// The arguments a theme search runs with. `ft playlist create` takes them
+// too, so the theme can be searched again by ft eval.
+const themeQueryOptions = {
+  vibe: Options.text('vibe').pipe(
+    Options.optional,
+    Options.withDescription(
+      'Describe the mood for the track embedding search.',
+    ),
+  ),
+  avoid: Options.text('avoid').pipe(
+    Options.repeated,
+    Options.withDescription(
+      'A neighbouring theme to keep out, such as "christmas" for Halloween. Drops tracks closer to it than to the vibe. Repeat for several.',
+    ),
+  ),
+  sound: Options.text('sound').pipe(
+    Options.optional,
+    Options.withDescription(
+      'Genres and sound for the artist embedding search, such as "indie folk, acoustic". Without it, the artist search does not run.',
+    ),
+  ),
+  words: Options.text('word').pipe(
+    Options.repeated,
+    Options.withDescription(
+      'Match in titles, lyrics and Genius notes. Repeat for several.',
+    ),
+  ),
+  tags: Options.text('tag').pipe(
+    Options.repeated,
+    Options.withDescription('Match in Last.fm tags. Repeat for several.'),
+  ),
+  ...filterOptions,
+};
+
+const toThemeQuery = (options: {
+  readonly vibe: Option.Option<string>;
+  readonly sound: Option.Option<string>;
+  readonly avoid: ReadonlyArray<string>;
+  readonly words: ReadonlyArray<string>;
+  readonly tags: ReadonlyArray<string>;
+  readonly excludeTags: ReadonlyArray<string>;
+  readonly vocals: Option.Option<Vocals>;
+  readonly clean: boolean;
+  readonly source: SourceFilter;
+}): ThemeQuery => ({
+  vibe: Option.getOrUndefined(options.vibe),
+  sound: Option.getOrUndefined(options.sound),
+  avoid: options.avoid,
+  words: options.words,
+  tags: options.tags,
+  excludeTags: options.excludeTags,
+  vocals: Option.getOrUndefined(options.vocals),
+  clean: options.clean,
+  source: options.source,
+});
+
 const themeCommand = Command.make(
   'theme',
   {
-    vibe: Options.text('vibe').pipe(
-      Options.optional,
-      Options.withDescription(
-        'Describe the mood for the track embedding search.',
-      ),
-    ),
-    avoid: Options.text('avoid').pipe(
-      Options.repeated,
-      Options.withDescription(
-        'A neighbouring theme to keep out, such as "christmas" for Halloween. Drops tracks closer to it than to the vibe. Repeat for several.',
-      ),
-    ),
-    sound: Options.text('sound').pipe(
-      Options.optional,
-      Options.withDescription(
-        'Genres and sound for the artist embedding search, such as "indie folk, acoustic". Without it, the artist search does not run.',
-      ),
-    ),
-    words: Options.text('word').pipe(
-      Options.repeated,
-      Options.withDescription(
-        'Match in titles, lyrics and Genius notes. Repeat for several.',
-      ),
-    ),
-    tags: Options.text('tag').pipe(
-      Options.repeated,
-      Options.withDescription('Match in Last.fm tags. Repeat for several.'),
-    ),
+    ...themeQueryOptions,
     ...commonSearchOptions,
   },
   (options) =>
     Effect.gen(function* () {
       yield* syncIfStale(options.noSync);
       const db = yield* Db;
-      const vibe = Option.getOrUndefined(options.vibe);
-      const sound = Option.getOrUndefined(options.sound);
-      const vectors = yield* themeVectors(vibe, sound, options.avoid);
+      const query = toThemeQuery(options);
+      const vectors = yield* themeVectors(query.vibe, query.sound, query.avoid);
       const rows = themeSearch(db, {
-        ...options,
-        vibe,
-        sound,
-        vocals: Option.getOrUndefined(options.vocals),
+        ...query,
         ...vectors,
+        minPlays: options.minPlays,
+        limit: options.limit,
       });
       yield* Console.log(
         options.json
@@ -227,29 +263,14 @@ const themeCommand = Command.make(
   ),
 );
 
-const evalCommand = Command.make(
-  'eval',
-  {
-    file: Options.file('file').pipe(
-      Options.optional,
-      Options.withDescription(
-        'Answer keys to score. Defaults to data/eval.json.',
-      ),
-    ),
-  },
-  ({ file }) =>
-    Effect.gen(function* () {
-      const db = yield* Db;
-      const target = Option.isSome(file)
-        ? file.value
-        : path.join(yield* dataDir, 'eval.json');
-      const json = yield* Effect.tryPromise(() => Bun.file(target).json());
-      const cases = yield* Schema.decodeUnknown(EvalFile)(json);
-      yield* Console.log(formatReport(yield* runEval(db, cases)));
-    }),
+const evalCommand = Command.make('eval', {}, () =>
+  Effect.gen(function* () {
+    const db = yield* Db;
+    yield* Console.log(formatReport(yield* runEval(db), trackLabel(db)));
+  }),
 ).pipe(
   Command.withDescription(
-    'Score ft theme against past themes: how many approved tracks rank in the top 20 and 50.',
+    'Score ft theme against recorded themes: how many kept songs rank in the top 20 and 50.',
   ),
 );
 
@@ -293,28 +314,66 @@ const formatMissing = (missing: ReadonlyArray<Missing>) =>
     return `Not on Spotify: ${m.title} - ${m.artists} (${m.id})${others}`;
   });
 
+const parseIds = (text: string) => {
+  const parts = text.split(/[\s,]+/).filter(Boolean);
+  const ids = parts.map(Number);
+  const bad = parts.filter((_, i) => !Number.isInteger(ids[i]));
+  if (bad.length) throw new Error(`Not track IDs: ${bad.join(', ')}`);
+  return ids;
+};
+
+// Every playlist made here is a theme, recorded with what was proposed and
+// what was kept, so ft eval can score the search against the verdict.
 const playlistCreate = Command.make(
   'create',
   {
     name: Options.text('name'),
     description: Options.text('description').pipe(Options.withDefault('')),
+    proposed: Options.text('proposed').pipe(
+      Options.optional,
+      Options.withDescription(
+        'Every track ID shown to the user, comma or space separated. Proposed IDs left out of the playlist are recorded as turned down.',
+      ),
+    ),
+    ...themeQueryOptions,
     ids: trackIds,
   },
   (options) =>
-    createPlaylist({ ...options, trackIds: options.ids }).pipe(
-      Effect.flatMap((result) =>
-        Console.log(
-          [
-            `Created ${result.url} with ${result.count} tracks.`,
-            ...formatMissing(result.missing),
-          ].join('\n'),
-        ),
-      ),
-      Effect.provide(Spotify.Default),
-    ),
+    Effect.gen(function* () {
+      const db = yield* Db;
+      const proposed = yield* Effect.try(() =>
+        Option.match(options.proposed, {
+          onNone: () => [],
+          onSome: parseIds,
+        }),
+      );
+      const unknown = unknownTracks(db, [...options.ids, ...proposed]);
+      if (unknown.length)
+        return yield* Effect.fail(
+          new Error(`Unknown track IDs: ${unknown.join(', ')}`),
+        );
+      const result = yield* createPlaylist({
+        ...options,
+        trackIds: options.ids,
+      });
+      recordTheme(db, {
+        name: options.name,
+        description: options.description,
+        playlistId: playlistId(result.url),
+        query: toThemeQuery(options),
+        kept: options.ids,
+        proposed,
+      });
+      yield* Console.log(
+        [
+          `Created ${result.url} with ${result.count} tracks.`,
+          ...formatMissing(result.missing),
+        ].join('\n'),
+      );
+    }).pipe(Effect.provide(Spotify.Default)),
 ).pipe(
   Command.withDescription(
-    'Create a private Spotify playlist from indexed track IDs.',
+    'Create a private Spotify playlist from indexed track IDs and record the theme.',
   ),
 );
 
@@ -329,6 +388,18 @@ const playlistChange = (action: 'add' | 'remove') =>
     },
     ({ playlist, ids }) =>
       changePlaylist({ playlist, action, trackIds: ids }).pipe(
+        Effect.tap(() =>
+          Effect.flatMap(Db, (db) =>
+            Effect.sync(() =>
+              setVerdicts(
+                db,
+                playlistId(playlist),
+                ids,
+                action === 'add' ? 'kept' : 'dropped',
+              ),
+            ),
+          ),
+        ),
         Effect.flatMap((result) =>
           Console.log(
             [
