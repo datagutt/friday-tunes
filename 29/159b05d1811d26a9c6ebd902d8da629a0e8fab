@@ -1,0 +1,27 @@
+src/db/migrations.ts
+  s_0f15b8873e716e::t_958a89b0c14726 303-309
+src/normalize.ts
+  s_0f15b8873e716e::t_c5c4ce4a8c116b 17-18,24,27-36
+src/spotify/resolve.ts
+  s_0f15b8873e716e::t_3accfe2ccb7ce1 3,84
+test/normalize.test.ts
+  s_0f15b8873e716e::t_4801c32f807cc4 6,41-52
+test/spotify.test.ts
+  s_0f15b8873e716e::t_0bb8cf75db5aeb 7,10,170-202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "29159b05d1811d26a9c6ebd902d8da629a0e8fab",
+  "prompts": {},
+  "sessions": {
+    "s_0f15b8873e716e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c65b531-b80e-405d-a3cb-b4f50d3f6d9c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Thomas Lekanger <mail@datagutt.no>"
+    }
+  }
+}
