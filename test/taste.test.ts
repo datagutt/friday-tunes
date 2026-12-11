@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test';
 import type { Row } from '../src/search/search';
 import {
+  artistGroups,
   type Candidate,
   RANK_PARAMS,
   rankCandidates,
+  type ThemeRow,
 } from '../src/search/theme';
 import { keepProbability, type Sample, trainTaste } from '../src/taste/model';
 
@@ -99,4 +101,21 @@ test('a version Spotify lacks gives its place to one that may be there', () => {
     rankCandidates([candidate(1, 0, false)], RANK_PARAMS, undefined, 10)[0]
       ?.score,
   );
+});
+
+test('artist groups name artists with several matching songs', () => {
+  const row = (id: number, artists: string, plays: number) =>
+    ({ id, title: `Song ${id}`, artists, plays }) as unknown as ThemeRow;
+  const groups = artistGroups([
+    row(1, 'Sufjan Stevens', 9),
+    row(2, 'Ghost', 7),
+    row(3, 'Sufjan Stevens, Someone', 5),
+    row(4, 'Ghost', 1),
+    row(5, 'Kate Bush', 19),
+    row(6, 'Sufjan Stevens', 3),
+  ]);
+  expect(groups.map((g) => [g.artist, g.rows.length, g.plays])).toEqual([
+    ['Sufjan Stevens', 3, 17],
+    ['Ghost', 2, 8],
+  ]);
 });

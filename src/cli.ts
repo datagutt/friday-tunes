@@ -21,7 +21,7 @@ import {
   VIBE_MODES,
 } from './search/search';
 import { stats } from './search/stats';
-import { themeSearch, themeVectors } from './search/theme';
+import { artistGroups, themeSearch, themeVectors } from './search/theme';
 import { authorize } from './spotify/auth';
 import { Spotify } from './spotify/client';
 import {
@@ -250,22 +250,35 @@ const themeCommand = Command.make(
         minPlays: options.minPlays,
         limit: options.limit,
       });
+      if (options.json) {
+        yield* Console.log(JSON.stringify(rows, null, 2));
+        return;
+      }
+      const groups = artistGroups(rows);
       yield* Console.log(
-        options.json
-          ? JSON.stringify(rows, null, 2)
-          : rows
-              .map((r) =>
-                [
-                  formatRow(r),
-                  `        via ${r.signals.join(', ')}`,
-                  ...(r.versions?.length
-                    ? [
-                        `        also ${r.versions.map((v) => `${v.artists} (${v.id})`).join(', ')}`,
-                      ]
-                    : []),
-                ].join('\n'),
-              )
-              .join('\n') || 'No matches.',
+        [
+          ...rows.map((r) =>
+            [
+              formatRow(r),
+              `        via ${r.signals.join(', ')}`,
+              ...(r.versions?.length
+                ? [
+                    `        also ${r.versions.map((v) => `${v.artists} (${v.id})`).join(', ')}`,
+                  ]
+                : []),
+            ].join('\n'),
+          ),
+          ...(groups.length
+            ? [
+                '',
+                'Artists with several matches (run ft search artist for their other songs):',
+                ...groups.map(
+                  (g) =>
+                    `  ${g.artist}: ${g.rows.length} songs, ${g.plays} plays (${g.rows.map((r) => `${r.title} ${r.id}`).join(', ')})`,
+                ),
+              ]
+            : []),
+        ].join('\n') || 'No matches.',
       );
     }),
 ).pipe(

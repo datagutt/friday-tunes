@@ -371,3 +371,30 @@ export const themeSearch = (db: Database, options: ThemeOptions) => {
   };
   return rankCandidates(candidates, RANK_PARAMS, taste, options.limit);
 };
+
+export interface ArtistGroup {
+  readonly artist: string;
+  readonly rows: ReadonlyArray<ThemeRow>;
+  readonly plays: number;
+}
+
+// Several fitting songs by one artist are easy to miss when they sit far
+// apart in a long list, and an artist with several usually has more that
+// no signal found. Grouping by the first credited artist names them.
+export const artistGroups = (rows: ReadonlyArray<ThemeRow>, min = 2) => {
+  const groups = new Map<string, ThemeRow[]>();
+  for (const row of rows) {
+    const artist = row.artists.split(', ')[0] ?? row.artists;
+    groups.set(artist, [...(groups.get(artist) ?? []), row]);
+  }
+  return [...groups.entries()]
+    .filter(([, group]) => group.length >= min)
+    .map(
+      ([artist, group]): ArtistGroup => ({
+        artist,
+        rows: group,
+        plays: group.reduce((sum, r) => sum + r.plays, 0),
+      }),
+    )
+    .sort((a, b) => b.rows.length - a.rows.length || b.plays - a.plays);
+};
