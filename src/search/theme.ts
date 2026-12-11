@@ -352,7 +352,9 @@ export const rankCandidates = (
     }))
     .sort(
       (a, b) =>
-        b.score - a.score || b.candidate.row.plays - a.candidate.row.plays,
+        b.score - a.score ||
+        b.candidate.row.plays - a.candidate.row.plays ||
+        a.candidate.row.id - b.candidate.row.id,
     );
   const songs = new Map<string, { row: ThemeRow; versions: ThemeVersion[] }>();
   const version = ({
@@ -421,5 +423,10 @@ export const artistGroups = (rows: ReadonlyArray<ThemeRow>, min = 2) => {
         plays: group.reduce((sum, r) => sum + r.plays, 0),
       }),
     )
-    .sort((a, b) => b.rows.length - a.rows.length || b.plays - a.plays);
+    .sort(
+      (a, b) =>
+        b.rows.length - a.rows.length ||
+        b.plays - a.plays ||
+        a.artist.localeCompare(b.artist),
+    );
 };

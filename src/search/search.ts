@@ -178,7 +178,7 @@ const ROW_COLUMNS = `
   (select group_concat(distinct source) from track_sources s where s.track_id = t.id) as sources,
   (select group_concat(tag, ', ') from (
     select tag from tags where entity = 'track' and entity_id = t.id
-    order by weight desc limit 5)) as tags,
+    order by weight desc, tag limit 5)) as tags,
   (select summary from summaries sm where sm.track_id = t.id and sm.status = 'hit') as about,
   ${NEVER_PICK} as never,
   exists (select 1 from track_sources s where s.track_id = t.id and s.source in ${LIBRARY_SOURCES}) as in_library`;
@@ -254,7 +254,9 @@ export const search = (db: Database, options: SearchOptions): Row[] => {
   let from = 'tracks t';
   let extra = '';
   // Plays come first: they show which songs the user actually knows, while
-  // the library also holds imported playlists the user never played.
+  // the library also holds imported playlists the user never played. Every
+  // order ends on the track ID, so ties do not follow where rows happen to
+  // sit on disk and the same index always gives the same list.
   let order = 'plays desc, in_library desc';
   const column = FTS_COLUMN[options.mode];
 
@@ -309,7 +311,7 @@ export const search = (db: Database, options: SearchOptions): Row[] => {
     params.per_artist = TRACKS_PER_ARTIST;
     const filters = where.join(' and ');
     const plays =
-      '(select count(*) from scrobbles sc where sc.track_id = t.id) desc';
+      '(select count(*) from scrobbles sc where sc.track_id = t.id) desc, t.id';
     // With a track vector, each artist contributes the tracks closest to
     // it: an artist that sounds right for "peace" should bring its protest
     // song, not its biggest hit. Without one, the user's most played tracks
@@ -351,7 +353,7 @@ export const search = (db: Database, options: SearchOptions): Row[] => {
     .query<RawRow, Record<string, string | number | Float32Array>>(
       `select ${ROW_COLUMNS}${extra} from ${from}
        where ${where.join(' and ')}
-       order by ${order} limit $limit`,
+       order by ${order}, t.id limit $limit`,
     )
     .all(params)
     .map(toRow);
