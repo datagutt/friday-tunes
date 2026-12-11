@@ -1,13 +1,16 @@
 import { expect, test } from 'bun:test';
+import { openDatabase } from '../src/db/db';
 import type { Row } from '../src/search/search';
 import {
   artistGroups,
   type Candidate,
-  RANK_PARAMS,
+  DEFAULT_RANK_PARAMS,
   rankCandidates,
   type ThemeRow,
 } from '../src/search/theme';
 import { keepProbability, type Sample, trainTaste } from '../src/taste/model';
+import { loadRankParams, saveRankParams } from '../src/taste/params';
+import { SQLITE_LIB } from './helpers';
 
 const unit = (values: number[]) => {
   const norm = Math.hypot(...values);
@@ -50,22 +53,27 @@ test('taste moves a candidate within its strength', () => {
   });
   const candidates = [candidate(1, 0), candidate(2, 1)];
   const order = (scores: Map<number, number>, strength: number) =>
-    rankCandidates(candidates, RANK_PARAMS, { scores, strength }, 10).map(
-      (r) => r.id,
-    );
+    rankCandidates(
+      candidates,
+      DEFAULT_RANK_PARAMS,
+      { scores, strength },
+      10,
+    ).map((r) => r.id);
   const preferSecond = new Map([
     [1, 0.1],
     [2, 0.9],
   ]);
   expect(
-    rankCandidates(candidates, RANK_PARAMS, undefined, 10).map((r) => r.id),
+    rankCandidates(candidates, DEFAULT_RANK_PARAMS, undefined, 10).map(
+      (r) => r.id,
+    ),
   ).toEqual([1, 2]);
   expect(order(preferSecond, 0.3)).toEqual([2, 1]);
   // A weak taste cannot overturn a clear difference in fit.
   expect(
     rankCandidates(
       [candidate(1, 0), candidate(2, 150)],
-      RANK_PARAMS,
+      DEFAULT_RANK_PARAMS,
       { scores: preferSecond, strength: 0.1 },
       10,
     ).map((r) => r.id),
@@ -91,15 +99,19 @@ test('a version Spotify lacks gives its place to one that may be there', () => {
   });
   const [row] = rankCandidates(
     [candidate(1, 0, false), candidate(2, 5, null), candidate(3, 9, true)],
-    RANK_PARAMS,
+    DEFAULT_RANK_PARAMS,
     undefined,
     10,
   );
   expect(row?.id).toBe(2);
   expect(row?.versions?.map((v) => v.id)).toEqual([1, 3]);
   expect(row?.score).toBe(
-    rankCandidates([candidate(1, 0, false)], RANK_PARAMS, undefined, 10)[0]
-      ?.score,
+    rankCandidates(
+      [candidate(1, 0, false)],
+      DEFAULT_RANK_PARAMS,
+      undefined,
+      10,
+    )[0]?.score,
   );
 });
 
@@ -118,4 +130,26 @@ test('artist groups name artists with several matching songs', () => {
     ['Sufjan Stevens', 3, 17],
     ['Tyler, The Creator', 2, 8],
   ]);
+});
+
+test('saved ranking weights load back, with defaults for unknown signals', () => {
+  const db = openDatabase(':memory:', SQLITE_LIB);
+  expect(loadRankParams(db)).toEqual(DEFAULT_RANK_PARAMS);
+  const learned = {
+    ...DEFAULT_RANK_PARAMS,
+    weights: { ...DEFAULT_RANK_PARAMS.weights, title: 2, lyrics: 0 },
+    playsBoost: 0.16,
+  };
+  saveRankParams(db, learned, 8);
+  expect(loadRankParams(db)).toEqual(learned);
+
+  // Weights saved before a signal existed: it keeps its default.
+  const { tag: _, ...older } = learned.weights;
+  db.query('update rank_params set params = ?').run(
+    JSON.stringify({ ...learned, weights: { ...older, gone: 3 } }),
+  );
+  expect(loadRankParams(db).weights).toEqual({
+    ...learned.weights,
+    tag: DEFAULT_RANK_PARAMS.weights.tag,
+  });
 });

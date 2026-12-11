@@ -58,8 +58,10 @@ export interface RankParams {
 // about a third, so fit still decides. A track that is neither liked nor
 // played usually came in with an imported playlist or an artist catalog.
 //
-// `ft learn` checks these against recorded themes and suggests new values.
-export const RANK_PARAMS: RankParams = {
+// These are the starting values. `ft learn` fits new ones on recorded
+// themes and saves them when they rank kept songs higher on themes left
+// out of the fit; `ft theme` then uses the saved ones.
+export const DEFAULT_RANK_PARAMS: RankParams = {
   weights: {
     vibe: 2,
     'about-vibe': 2,
@@ -77,7 +79,7 @@ export const RANK_PARAMS: RankParams = {
 
 export const listeningBoost = (
   row: Pick<Row, 'plays' | 'sources'>,
-  params: RankParams = RANK_PARAMS,
+  params: RankParams = DEFAULT_RANK_PARAMS,
 ) => {
   const liked = row.sources.includes('liked');
   if (row.plays === 0 && !liked) return params.unplayed;
@@ -385,7 +387,13 @@ export const rankCandidates = (
   );
 };
 
-export const themeSearch = (db: Database, options: ThemeOptions) => {
+// The caller passes the ranking weights: the saved ones live in
+// taste/params, which reads the signal list from this module.
+export const themeSearch = (
+  db: Database,
+  options: ThemeOptions,
+  params: RankParams,
+) => {
   const candidates = collectCandidates(db, options);
   const stored = loadTasteModel(db);
   const taste = stored && {
@@ -396,7 +404,7 @@ export const themeSearch = (db: Database, options: ThemeOptions) => {
     ),
     strength: stored.strength,
   };
-  return rankCandidates(candidates, RANK_PARAMS, taste, options.limit);
+  return rankCandidates(candidates, params, taste, options.limit);
 };
 
 export interface ArtistGroup {

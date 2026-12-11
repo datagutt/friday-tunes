@@ -1,10 +1,10 @@
 import type { Database } from 'bun:sqlite';
 import { Effect } from 'effect';
+import { loadRankParams } from '../taste/params';
 import { loadThemes, type RecordedTheme, replayable } from '../taste/themes';
 import {
   type Candidate,
   collectCandidates,
-  RANK_PARAMS,
   rankCandidates,
   type ThemeRow,
   themeVectors,
@@ -134,7 +134,7 @@ export const runEval = (db: Database) =>
       scoreRanking(
         theme.name,
         theme.kept,
-        rankCandidates(candidates, RANK_PARAMS, undefined, DEPTH),
+        rankCandidates(candidates, loadRankParams(db), undefined, DEPTH),
       ),
     ),
   );

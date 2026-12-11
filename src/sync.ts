@@ -20,6 +20,7 @@ import {
   syncTop,
 } from './spotify/sync';
 import { syncSummaries } from './summary/sync';
+import { learn } from './taste/learn';
 import { syncVoices } from './voices/sync';
 import { rebuildVoices } from './voices/voices';
 
@@ -103,6 +104,19 @@ const STEP_DEFS = {
   embed: {
     quick: false,
     run: () => syncEmbeddings,
+  },
+  // Last, because it replays themes against the fresh index. Learning is
+  // optional: when it cannot run, ft theme keeps the weights it has, so a
+  // failure is a warning and does not fail the sync.
+  learn: {
+    quick: false,
+    run: () =>
+      Effect.flatMap(Db, learn).pipe(
+        Effect.flatMap((report) => Effect.logInfo(report)),
+        Effect.catchAll((error) =>
+          Effect.logWarning(`learn skipped: ${error.message}`),
+        ),
+      ),
   },
 } satisfies Record<string, StepDef>;
 

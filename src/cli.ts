@@ -35,6 +35,7 @@ import {
 import { isStale, runSync, STEPS } from './sync';
 import { learn } from './taste/learn';
 import { listNever, setNever } from './taste/never';
+import { loadRankParams } from './taste/params';
 import {
   recordTheme,
   setVerdicts,
@@ -250,12 +251,16 @@ const themeCommand = Command.make(
       const db = yield* Db;
       const query = toThemeQuery(options);
       const vectors = yield* themeVectors(query.vibe, query.sound, query.avoid);
-      const rows = themeSearch(db, {
-        ...query,
-        ...vectors,
-        minPlays: options.minPlays,
-        limit: options.limit,
-      });
+      const rows = themeSearch(
+        db,
+        {
+          ...query,
+          ...vectors,
+          minPlays: options.minPlays,
+          limit: options.limit,
+        },
+        loadRankParams(db),
+      );
       if (options.json) {
         yield* Console.log(JSON.stringify(rows, null, 2));
         return;
@@ -311,7 +316,7 @@ const learnCommand = Command.make('learn', {}, () =>
   }),
 ).pipe(
   Command.withDescription(
-    'Fit ranking weights and a taste model on recorded themes. Suggests weights and saves the taste model only when they beat the current ranking on themes left out of the fit.',
+    'Fit ranking weights and a taste model on recorded themes. Saves each only when it beats the current ranking on themes left out of the fit.',
   ),
 );
 

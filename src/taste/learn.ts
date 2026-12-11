@@ -11,7 +11,6 @@ import {
 } from '../search/eval';
 import {
   type Candidate,
-  RANK_PARAMS,
   type RankParams,
   rankCandidates,
   SIGNAL_MODES,
@@ -25,12 +24,13 @@ import {
   type TasteModel,
   trainTaste,
 } from './model';
+import { loadRankParams, saveRankParams } from './params';
 import { loadThemes, replayable } from './themes';
 
 // Every learned change is judged the same way: fit on all recorded themes
 // but one, score the theme left out, and repeat for each. Only a change
-// that beats the current ranking on themes it did not see is suggested or
-// saved. With a handful of themes, anything less overfits.
+// that beats the current ranking on themes it did not see is saved. With
+// a handful of themes, anything less overfits.
 
 const MIN_THEMES = 3;
 // Gains closer than this count as a tie, so noise does not move a value.
@@ -98,10 +98,10 @@ const MAX_PASSES = 5;
 // Coordinate search from the current values. A move must raise the mean
 // gain, so a weight no theme says anything about (a signal none of them
 // used) keeps its value.
-const fitParams = (cases: ReadonlyArray<Case>) => {
+const fitParams = (cases: ReadonlyArray<Case>, start: RankParams) => {
   const gainOf = (params: RankParams) =>
     meanGain(cases.map((c) => scoreCase(c, params)));
-  let best = RANK_PARAMS;
+  let best = start;
   let bestGain = gainOf(best);
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     let moved = false;
@@ -148,9 +148,13 @@ const cachedEmbeddings = (db: Database): Embeddings => {
 const PASSED = 100;
 const DROPPED_WEIGHT = 2;
 
-const samplesFor = (c: Case, embeddings: Embeddings): Sample[] => {
+const samplesFor = (
+  c: Case,
+  embeddings: Embeddings,
+  params: RankParams,
+): Sample[] => {
   const judged = new Set([...c.kept, ...c.dropped]);
-  const passed = rankCandidates(c.candidates, RANK_PARAMS, undefined, PASSED)
+  const passed = rankCandidates(c.candidates, params, undefined, PASSED)
     .map((row) => row.id)
     .filter((id) => !judged.has(id));
   return [
@@ -187,6 +191,7 @@ const fitTaste = (
   cases: ReadonlyArray<Case>,
   samples: ReadonlyMap<Case, ReadonlyArray<Sample>>,
   embeddings: Embeddings,
+  params: RankParams,
 ): TasteFit | undefined => {
   const replayed = cases.filter(isReplayed);
   if (replayed.length < 2) return undefined;
@@ -196,7 +201,7 @@ const fitTaste = (
       lambda,
     );
   let best = {
-    gain: meanGain(replayed.map((c) => scoreCase(c, RANK_PARAMS))),
+    gain: meanGain(replayed.map((c) => scoreCase(c, params))),
     lambda: 0,
     strength: 0,
   };
@@ -208,7 +213,7 @@ const fitTaste = (
     for (const strength of STRENGTHS) {
       const gain = meanGain(
         held.map(({ c, scores }) =>
-          scoreCase(c, RANK_PARAMS, scores && { scores, strength }),
+          scoreCase(c, params, scores && { scores, strength }),
         ),
       );
       if (gain > best.gain + MIN_GAIN) best = { gain, lambda, strength };
@@ -283,31 +288,40 @@ export const learn = (db: Database) =>
 
     const others = (c: Case, pool: ReadonlyArray<Case>) =>
       pool.filter((o) => o !== c);
-    const current = replayed.map((c) => scoreCase(c, RANK_PARAMS));
+    const inUse = loadRankParams(db);
+    const current = replayed.map((c) => scoreCase(c, inUse));
     const learned = replayed.map((c) =>
-      scoreCase(c, fitParams(others(c, replayed))),
+      scoreCase(c, fitParams(others(c, replayed), inUse)),
     );
+    const better = meanGain(learned) > meanGain(current) + MIN_GAIN;
+    const params = better ? fitParams(replayed, inUse) : inUse;
+    if (better) saveRankParams(db, params, replayed.length);
     const lines = [
       `${cases.length} recorded themes, ${replayed.length} with search arguments to replay.`,
       '',
       'Ranking weights, each theme scored with weights fitted on the others:',
       `  current  ${formatMeans(current)}`,
       `  learned  ${formatMeans(learned)}`,
-      ...(meanGain(learned) > meanGain(current) + MIN_GAIN
+      ...(better
         ? [
-            'Suggested RANK_PARAMS in src/search/theme.ts, fitted on all themes:',
-            ...describeChanges(RANK_PARAMS, fitParams(replayed)),
+            'Saved weights fitted on all themes. ft theme uses them from now on:',
+            ...describeChanges(inUse, params),
           ]
-        : ['Keep the current weights: learned ones did no better.']),
+        : ['Kept the current weights: learned ones did no better.']),
     ];
 
     const embeddings = cachedEmbeddings(db);
-    const samples = new Map(cases.map((c) => [c, samplesFor(c, embeddings)]));
+    const samples = new Map(
+      cases.map((c) => [c, samplesFor(c, embeddings, params)]),
+    );
+    const withoutTaste = better
+      ? replayed.map((c) => scoreCase(c, params))
+      : current;
     const withTaste = replayed.map((c) => {
-      const fit = fitTaste(others(c, cases), samples, embeddings);
+      const fit = fitTaste(others(c, cases), samples, embeddings, params);
       return scoreCase(
         c,
-        RANK_PARAMS,
+        params,
         fit && {
           scores: scoresFor(fit.model, c, embeddings),
           strength: fit.strength,
@@ -317,12 +331,12 @@ export const learn = (db: Database) =>
     lines.push(
       '',
       'Taste model, each theme scored with a model trained on the others:',
-      `  without  ${formatMeans(current)}`,
+      `  without  ${formatMeans(withoutTaste)}`,
       `  with     ${formatMeans(withTaste)}`,
     );
     const fit =
-      meanGain(withTaste) > meanGain(current) + MIN_GAIN
-        ? fitTaste(cases, samples, embeddings)
+      meanGain(withTaste) > meanGain(withoutTaste) + MIN_GAIN
+        ? fitTaste(cases, samples, embeddings, params)
         : undefined;
     if (fit) {
       saveTasteModel(db, fit.model, fit.strength, cases.length);

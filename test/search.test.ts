@@ -10,7 +10,12 @@ import {
   type SearchOptions,
   search,
 } from '../src/search/search';
-import { listeningBoost, themeSearch } from '../src/search/theme';
+import {
+  DEFAULT_RANK_PARAMS,
+  listeningBoost,
+  type ThemeOptions,
+  themeSearch,
+} from '../src/search/theme';
 import { setNever } from '../src/taste/never';
 
 const SQLITE_LIB = '/opt/homebrew/opt/sqlite/lib/libsqlite3.dylib';
@@ -24,6 +29,9 @@ const defaults: SearchOptions = {
   minPlays: 0,
   substring: false,
 };
+
+const rankTheme = (options: ThemeOptions) =>
+  themeSearch(db, options, DEFAULT_RANK_PARAMS);
 
 const titles = (options: Partial<SearchOptions>) =>
   search(db, { ...defaults, ...options }).map((r) => r.title);
@@ -152,7 +160,7 @@ test('vibe mode orders by vector distance and applies source filters', () => {
 });
 
 test('theme search ranks tracks that several signals agree on first', () => {
-  const rows = themeSearch(db, {
+  const rows = rankTheme({
     words: ['magic', 'spell'],
     tags: ['dreamy'],
     source: 'any',
@@ -269,7 +277,7 @@ test('theme search runs artist vibe only on a sound', () => {
     vector?: Float32Array;
     soundVector?: Float32Array;
   }) =>
-    themeSearch(db, {
+    rankTheme({
       ...options,
       sound: options.soundVector ? 'dreamy' : undefined,
       words: [],
@@ -293,7 +301,7 @@ test('theme search lists covers under the best ranked version', () => {
     artists: [{ name: 'Cover Band' }],
   });
   rebuildFts(db);
-  const rows = themeSearch(db, {
+  const rows = rankTheme({
     words: ['magic'],
     tags: [],
     source: 'any',
@@ -313,14 +321,14 @@ test('theme search leaves out posted songs in every version by their artist', ()
     minPlays: 0,
     limit: 10,
   };
-  const magic = themeSearch(db, options).find((r) => r.title === 'Magic');
+  const magic = rankTheme(options).find((r) => r.title === 'Magic');
   if (!magic) throw new Error('Magic not found');
-  const titles = themeSearch(db, { ...options, posted: [magic.id] }).map(
+  const titles = rankTheme({ ...options, posted: [magic.id] }).map(
     (r) => r.title,
   );
   expect(titles).not.toContain('Magic');
   // Another artist's song with the posted title stays, marked.
-  const cover = themeSearch(db, { ...options, posted: [magic.id] }).find(
+  const cover = rankTheme({ ...options, posted: [magic.id] }).find(
     (r) => r.title === 'Magic - Live',
   );
   expect(cover?.signals).toContain('title of a posted song');
@@ -377,7 +385,7 @@ test('theme search drops tracks closer to an avoided theme than to the vibe', ()
     return v;
   };
   const theme = (avoidVectors?: Float32Array[]) =>
-    themeSearch(db, {
+    rankTheme({
       vector: vector(0),
       avoidVectors,
       words: ['spell'],
@@ -393,7 +401,7 @@ test('theme search drops tracks closer to an avoided theme than to the vibe', ()
   expect(avoided).not.toContain('Under Your Spell');
   expect(avoided).toContain('Magical Mystery Tour');
   expect(() =>
-    themeSearch(db, {
+    rankTheme({
       avoidVectors: [vector(1)],
       words: [],
       tags: [],

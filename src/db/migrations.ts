@@ -307,4 +307,15 @@ export const migrations: ReadonlyArray<string> = [
   update tracks set resolve_status = null, resolved_at = null
   where resolve_status = 'miss';
   `,
+  `
+  -- Ranking weights ft learn fitted and saved because they beat the ones
+  -- in use on themes left out of the fit. No row means the defaults in
+  -- src/search/theme.ts.
+  create table rank_params (
+    id integer primary key check (id = 1),
+    params text not null,
+    themes integer not null,
+    trained_at integer not null
+  );
+  `,
 ];

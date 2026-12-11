@@ -82,7 +82,7 @@ A search runs a quick sync first when the index is more than 12 hours old. Pass 
 ## Sync
 
 - `ft sync` runs the quick steps: `spotify` and `lastfm`.
-- `ft sync --full` also runs `catalog`, `discography`, `tags`, `bios`, `lyrics`, `genius`, `voices`, `summary` and `embed`.
+- `ft sync --full` also runs `catalog`, `discography`, `tags`, `bios`, `lyrics`, `genius`, `voices`, `summary`, `embed` and `learn`. The `learn` step runs `ft learn` on the fresh index; when it cannot run, it logs a warning and the sync still succeeds.
 - `ft sync --step <name>` runs one step. Repeat `--step` for several.
 - `--summary-minutes <n>` stops the `summary` step after n minutes. Without it, the step runs until it is done.
 
@@ -115,10 +115,10 @@ Every `ft playlist create` records a theme: the playlist, the `ft theme` argumen
 
 `ft learn` tries two things against the recorded themes, each judged on themes it did not see: it fits every theme but one, scores the one left out, and repeats for each.
 
-- **Ranking weights.** A search over the signal weights and the plays and liked boosts in `RANK_PARAMS` (`src/search/theme.ts`). When the fitted values beat the current ones, it prints them. Copy them into the code by hand, so every change to the ranking is a reviewed commit.
+- **Ranking weights.** A search over the signal weights and the plays and liked boosts, starting from the weights in use. When the fitted values beat those on themes left out of the fit, it saves them in the database and `ft theme` and `ft eval` use them from then on. Without saved weights, both use `DEFAULT_RANK_PARAMS` in `src/search/theme.ts`. Saved weights are fitted on every recorded theme, so `ft eval` scores them partly on themes they were fitted to.
 - **Taste model.** A logistic regression over track embeddings that tells songs the user kept from songs they turned down or passed over in the same theme. It only reorders what the theme search found, by at most its strength in either direction. `ft learn` saves it only when it beats ranking without it, and deletes the old one otherwise. It also prints which genres the model favors among played songs, so a model that only learned one genre is easy to spot.
 
-`ft learn` needs three recorded themes with search arguments and takes about a minute. `ft eval` leaves the taste model out, because it was trained on the same themes.
+`ft learn` needs three recorded themes with search arguments and takes a few minutes. The Friday full sync runs it, so each new theme counts from the next week. `ft eval` leaves the taste model out, because it was trained on the same themes.
 
 ## License
 
