@@ -48,7 +48,7 @@ Read the default text output: a short block per track. It starts with the index'
 - A trailing `*` on a word is a prefix match. Quote it so the shell does not expand it: `ft search title 'witch*'`.
 - `ft voice "<artist>"` shows an artist's voice and where it came from. `ft voice "<artist>" female|male|mixed|nonbinary` sets it by hand, and `clear` removes the manual entry. Set it when the user tells you who sings, so the next search knows.
 - `ft artist never "<artist>"`: the user never wants this artist. Every search except `ft search artist` leaves out songs they are credited on, and `ft search artist` marks them `never pick`. `ft artist never "<artist>" clear` undoes it, and `ft artist never` lists them. Set it when the user says they never want an artist, not when they drop one song.
-- `ft stats`: shows what is indexed and how old the sync is. Run it first if results look thin.
+- `ft stats`: shows what is indexed and how old the sync is. Run it only when results look thin, not before the first search. Searches do not need it: pass `--no-sync` to search the existing index right away instead of waiting for a quick sync, and run searches while a sync is still going.
 - `ft playlist create --name "<name>" --description "<text>" --proposed "<id>,<id>,..." <theme arguments> <id> <id> ...`: resolves Spotify IDs for scrobble-only tracks, creates a private playlist and records the theme. It prints the link and any tracks that are not on Spotify. Recorded themes are what `ft eval` scores and `ft learn` learns from:
   - `--proposed`: every track ID you showed the user, including ones they removed. A proposed track left out of the playlist counts as turned down.
   - Theme arguments: the `--vibe`, `--sound`, `--avoid`, `--word`, `--tag`, `--exclude-tag`, `--vocals`, `--clean` and `--source` of the `ft theme` call that found most of the list. When you ran several, pass the most complete one.
@@ -70,24 +70,25 @@ A search runs a quick sync first when the index is more than 12 hours old. Its p
    - open vibe that needs judgment ("songs that evoke magic")
 2. Expand the theme before you search. Themes are often puns or references, so write out what they could point to: people, places, events, band names and wordplay. "(Nobel) Peace (Prize)" points to Oslo, Dylan, Mandela, Gorbachev, a band called War, songs about peace and war, and the Norwegian "fred". Each becomes a `--word`, an artist search or part of the `--vibe`.
 3. Search:
-   1. For literal themes, expand the word list before searching. "Color" means red, blue, green, black, white, gold, yellow, purple, pink, grey and gray, and Norwegian words too (rød, blå, grønn, svart, hvit, gul, rosa). The user listens to a lot of Norwegian music.
-   2. For vibe themes, run `ft theme` with all of these:
+   1. Start every theme with `ft theme`, literal title themes too. `ft search title` alone is weak: it finds only the words you thought of. For "song titles related to religion", `ft theme` found Ya Hey (Yahweh), Requiem, Sacrilege and Revival, which no word list covered. For a title theme, keep the `ft theme` rows whose title fits, then run `ft search title` per word to fill the gaps.
+   2. For literal themes, expand the word list. "Color" means red, blue, green, black, white, gold, yellow, purple, pink, grey and gray, and Norwegian words too (rød, blå, grønn, svart, hvit, gul, rosa). The user listens to a lot of Norwegian music.
+   3. Run `ft theme` with all of these:
       - `--vibe`: the subject and mood in a sentence ("anti-war songs, protest against war and nuclear weapons"). It searches both the track embeddings and the summaries.
       - `--sound`: translate the theme into how it sounds, as genres, instruments and regions. "Autumn" becomes "indie folk, acoustic, singer-songwriter, chamber folk, nordic folk, dream pop". This is how the search finds the right artists. Do not search artist names one by one to cover them.
       - 5 to 10 related `--word`s, in English and Norwegian. Avoid month and weekday names unless the theme is about them: Genius notes are full of release dates. Norwegian words also match English text ("fred" finds Genius notes about someone named Fred), so check why a Norwegian word matched.
       - `--avoid` for the theme's nearest neighbour, when there is one (Halloween and Christmas).
       - `--exclude-tag` for genres that would clearly break the mood, if any.
       - Tags only as extra hints.
-   3. If the sound covers several styles, run `ft search artist-vibe` once per style as well (for autumn: "nordic folk", "dream pop", "slowcore"), so one style does not crowd out the others.
-   4. Treat every signal as a hint, never as proof:
+   4. If the sound covers several styles, run `ft search artist-vibe` once per style as well (for autumn: "nordic folk", "dream pop", "slowcore"), so one style does not crowd out the others.
+   5. Treat every signal as a hint, never as proof:
       - Tags are noisy, and artist tags say nothing about a single song.
       - Lyrics and Genius notes cover most of the library, but a word in a lyric can be in passing.
       - Title words are literal ("Must Be Nice" matched "fairy tale" in its lyrics).
       - The track vibe search leans toward title words.
       - `artist-vibe` finds artists by genre, so a fitting artist can still bring tracks that miss the theme. Check them.
       A track that several signals agree on is a strong candidate. A track with one weak signal needs your own judgment.
-   5. Fill in from what you know. The signals miss songs whose fit is cultural rather than textual: a film's theme song (Pet Sematary), a song a famous scene used (The Killing Moon in Donnie Darko), a song everyone links to the occasion (Bad Moon Rising for werewolves). List the classics for the theme and check each by its artist with `ft search artist <name> --limit 10`, which also shows what else the user plays by that artist. Do not check classics with `ft search title`: a title search mostly returns covers and unrelated songs that share the title. Use title search only when the theme is about titles. Keep the songs the user has plays on. If you find yourself adding many artists by hand for their sound, the `--sound` description is too narrow: rewrite it and search again.
-   6. Search in parallel where you can.
+   6. Fill in from what you know. The signals miss songs whose fit is cultural rather than textual: a film's theme song (Pet Sematary), a song a famous scene used (The Killing Moon in Donnie Darko), a song everyone links to the occasion (Bad Moon Rising for werewolves). List the classics for the theme and check each by its artist with `ft search artist <name> --limit 10`, which also shows what else the user plays by that artist. Do not check classics with `ft search title`: a title search mostly returns covers and unrelated songs that share the title. Use title search only when the theme is about titles. Keep the songs the user has plays on. If you find yourself adding many artists by hand for their sound, the `--sound` description is too narrow: rewrite it and search again.
+   7. Search in parallel where you can.
 4. Curate:
    - Judge every candidate against the theme yourself, from what you know about the song and its `match` passage. A signal only says where to look.
    - Prefer tracks with `liked` or `playlist` in `sources`, or with many `plays`. The user actually listens to those.
