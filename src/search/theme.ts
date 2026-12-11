@@ -110,6 +110,8 @@ export interface ThemeOptions {
   readonly words: ReadonlyArray<string>;
   readonly tags: ReadonlyArray<string>;
   readonly excludeTags?: ReadonlyArray<string>;
+  /** Track IDs already posted; their songs, in every version, stay out. */
+  readonly posted?: ReadonlyArray<number>;
   readonly clean?: boolean;
   readonly vocals?: Vocals;
   readonly source: SourceFilter;
@@ -190,6 +192,20 @@ export interface Candidate {
   readonly signals: ReadonlyArray<string>;
 }
 
+// A posted song is out in every version: a cover of a song a coworker
+// already posted would repeat it in the thread.
+const postedSongs = (db: Database, ids: ReadonlyArray<number>) => {
+  const title = db.query<{ title: string }, [number]>(
+    'select title from tracks where id = ?',
+  );
+  return new Set(
+    ids.flatMap((id) => {
+      const row = title.get(id);
+      return row ? [songKey(row.title)] : [];
+    }),
+  );
+};
+
 // No single signal is reliable: tags are sparse, lyrics, Genius notes and
 // summaries cover part of the library, titles are literal, and track
 // embeddings drift toward title words. A track that several signals agree
@@ -268,9 +284,11 @@ export const collectCandidates = (
     options.vector && avoidVectors.length > 0
       ? leansAway(db, found.keys(), options.vector, avoidVectors)
       : new Set<number>();
+  const posted = postedSongs(db, options.posted ?? []);
   return [...found.values()]
     .filter((entry) => !away.has(entry.row.id))
-    .map((entry) => ({ ...entry, songKey: songKey(entry.row.title) }));
+    .map((entry) => ({ ...entry, songKey: songKey(entry.row.title) }))
+    .filter((entry) => !posted.has(entry.songKey));
 };
 
 const scoreCandidate = (

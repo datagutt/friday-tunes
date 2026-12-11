@@ -199,6 +199,12 @@ const themeQueryOptions = {
     Options.repeated,
     Options.withDescription('Match in Last.fm tags. Repeat for several.'),
   ),
+  posted: Options.integer('posted').pipe(
+    Options.repeated,
+    Options.withDescription(
+      'Track ID of a song coworkers already posted. It and its other versions are left out. Repeat for several.',
+    ),
+  ),
   ...filterOptions,
 };
 
@@ -208,6 +214,7 @@ const toThemeQuery = (options: {
   readonly avoid: ReadonlyArray<string>;
   readonly words: ReadonlyArray<string>;
   readonly tags: ReadonlyArray<string>;
+  readonly posted: ReadonlyArray<number>;
   readonly excludeTags: ReadonlyArray<string>;
   readonly vocals: Option.Option<Vocals>;
   readonly clean: boolean;
@@ -218,6 +225,7 @@ const toThemeQuery = (options: {
   avoid: options.avoid,
   words: options.words,
   tags: options.tags,
+  posted: options.posted,
   excludeTags: options.excludeTags,
   vocals: Option.getOrUndefined(options.vocals),
   clean: options.clean,
@@ -391,7 +399,11 @@ const playlistCreate = Command.make(
           onSome: parseIds,
         }),
       );
-      const unknown = unknownTracks(db, [...options.ids, ...proposed]);
+      const unknown = unknownTracks(db, [
+        ...options.ids,
+        ...proposed,
+        ...options.posted,
+      ]);
       if (unknown.length)
         return yield* Effect.fail(
           new Error(`Unknown track IDs: ${unknown.join(', ')}`),

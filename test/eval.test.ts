@@ -40,6 +40,7 @@ test('a recorded theme keeps its query and turns unkept proposals into drops', (
       words: ['war'],
       tags: [],
       excludeTags: [],
+      posted: [],
       clean: false,
       source: 'any',
     },
@@ -77,4 +78,12 @@ test('recall and gain count kept tracks by rank, versions included', () => {
   expect(formatReport([score], (id) => `#${id}`)).toContain(
     'mean over 1 themes: @20  33%  @50  67%',
   );
+});
+
+test('themes recorded before posted songs existed load with none', () => {
+  db.query(
+    "insert into themes (name, description, query, created_at) values ('Old', '', '{\"vibe\":\"old\"}', 0)",
+  ).run();
+  const old = loadThemes(db).find((t) => t.name === 'Old');
+  expect(old?.query.posted).toEqual([]);
 });

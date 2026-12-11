@@ -16,6 +16,11 @@ export const ThemeQuery = Schema.Struct({
   words: strings,
   tags: strings,
   excludeTags: strings,
+  // Songs coworkers already posted to the theme's thread. Searches leave
+  // them and their other versions out; they were never turned down.
+  posted: Schema.optionalWith(Schema.Array(Schema.Number), {
+    default: () => [],
+  }),
   vocals: Schema.optional(Schema.Literal(...VOCALS)),
   clean: Schema.optionalWith(Schema.Boolean, { default: () => false }),
   source: Schema.optionalWith(Schema.Literal(...SOURCE_FILTERS), {

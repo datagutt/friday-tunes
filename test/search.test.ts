@@ -304,6 +304,23 @@ test('theme search lists covers under the best ranked version', () => {
   expect(magic[0]?.versions?.map((v) => v.id)).toEqual([cover]);
 });
 
+test('theme search leaves out posted songs in every version', () => {
+  const options = {
+    words: ['magic'],
+    tags: [],
+    source: 'any' as const,
+    minPlays: 0,
+    limit: 10,
+  };
+  const magic = themeSearch(db, options).find((r) => r.title === 'Magic');
+  if (!magic) throw new Error('Magic not found');
+  const titles = themeSearch(db, { ...options, posted: [magic.id] }).map(
+    (r) => r.title,
+  );
+  expect(titles).not.toContain('Magic');
+  expect(titles).not.toContain('Magic - Live');
+});
+
 test('listening boost favors played and liked tracks', () => {
   const boost = (plays: number, sources: string[] = ['playlist']) =>
     listeningBoost({ plays, sources });

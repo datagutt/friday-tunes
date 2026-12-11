@@ -51,7 +51,7 @@ Read the default text output: a short block per track. It starts with the index'
 - `ft stats`: shows what is indexed and how old the sync is. Run it only when results look thin, not before the first search. Searches do not need it: pass `--no-sync` to search the existing index right away instead of waiting for a quick sync, and run searches while a sync is still going.
 - `ft playlist create --name "<name>" --description "<text>" --proposed "<id>,<id>,..." <theme arguments> <id> <id> ...`: resolves Spotify IDs for scrobble-only tracks, creates a private playlist and records the theme. It prints the link and any tracks that are not on Spotify. Recorded themes are what `ft eval` scores and `ft learn` learns from:
   - `--proposed`: every track ID you showed the user, including ones they removed. A proposed track left out of the playlist counts as turned down.
-  - Theme arguments: the `--vibe`, `--sound`, `--avoid`, `--word`, `--tag`, `--exclude-tag`, `--vocals`, `--clean` and `--source` of the `ft theme` call that found most of the list. When you ran several, pass the most complete one.
+  - Theme arguments: the `--vibe`, `--sound`, `--avoid`, `--word`, `--tag`, `--posted`, `--exclude-tag`, `--vocals`, `--clean` and `--source` of the `ft theme` call that found most of the list. When you ran several, pass the most complete one.
 - `ft playlist add <link> <id> ...` and `ft playlist remove <link> <id> ...`: change an existing playlist. The link can be a URL, URI or bare ID. Use these when the user asks for more or fewer songs, instead of creating a new playlist. On a recorded theme, added songs count as kept and removed songs as turned down.
 - `ft playlist check <id> ...`: looks the tracks up on Spotify without changing a playlist. Run it on your shortlist before you show it, so every song you propose can go on the playlist.
 - For a track that is not on Spotify, the playlist commands list other indexed versions of the same song (`other versions: Creedence Clearwater Revival (28607)`). Use one of those instead. Rows show `not on Spotify` for tracks an earlier lookup missed, and `ft theme` already lists another version in their place when it has one.
@@ -60,7 +60,7 @@ A search runs a quick sync first when the index is more than 12 hours old. Its p
 
 ## Workflow
 
-0. A Friday theme is a thread where coworkers post songs. If the user names songs that are already posted, leave them out of everything you propose.
+0. A Friday theme is a thread where coworkers post songs. When the user names songs that are already posted, find each one's track ID with `ft search artist <name>` and pass it as `--posted <id>` to every `ft theme` call and to `ft playlist create`. Searches then leave the song out in every version. Check songs you add by hand against the posted list yourself.
 1. Classify the theme. Most themes combine several of these:
    - literal title word ("songs with a color in the title")
    - artist name word ("artists named after animals")
@@ -98,7 +98,7 @@ A search runs a quick sync first when the index is more than 12 hours old. Its p
    - Aim for 30 to 50 tracks unless the user asks for a different size.
    - Group the tracks into 3 to 6 sub-vibes. Order the groups so the playlist flows.
 5. Run `ft playlist check` on the shortlist and swap each missing track for another version. Show the grouped list as "Title (Artist)". Name the notable songs you left out and why. Ask before you create anything.
-6. After the user approves, run `ft playlist create` with `--proposed` and the theme arguments. Use the theme as the name, with emojis if the theme had them. Put the theme text and the date in the description. Leave songs coworkers already posted out of `--proposed`: they were not turned down. Return the link. Also list the tracks the command reports as not on Spotify, with the other versions it suggests.
+6. After the user approves, run `ft playlist create` with `--proposed` and the theme arguments. Use the theme as the name, with emojis if the theme had them. Put the theme text and the date in the description. Leave songs coworkers already posted out of `--proposed` and pass them as `--posted`: they were not turned down. Return the link. Also list the tracks the command reports as not on Spotify, with the other versions it suggests.
 7. Later changes go through `ft playlist add` and `ft playlist remove` on the same link.
 
 ## When the index is wrong
