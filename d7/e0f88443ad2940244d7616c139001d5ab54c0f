@@ -1,0 +1,25 @@
+src/search/search.ts
+  s_0f15b8873e716e::t_c9429eb363c7e3 78-79,175-176,219
+src/search/theme.ts
+  s_0f15b8873e716e::t_2c7a5829b0d9e8 387
+test/search.test.ts
+  s_0f15b8873e716e::t_f61b3aab1d97af 108
+test/taste.test.ts
+  s_0f15b8873e716e::t_95d62bc190ad62 107-108,111-113,119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d7e0f88443ad2940244d7616c139001d5ab54c0f",
+  "prompts": {},
+  "sessions": {
+    "s_0f15b8873e716e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c65b531-b80e-405d-a3cb-b4f50d3f6d9c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Thomas Lekanger <mail@datagutt.no>"
+    }
+  }
+}
