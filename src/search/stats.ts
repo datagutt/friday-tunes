@@ -44,7 +44,9 @@ export const stats = (db: Database) => {
     `scrobbles:   ${one(db, 'select count(*) as n from scrobbles')}`,
     // Last.fm has track tags for few songs; tag searches mostly match
     // through the artist's tags, which is the number that matters.
-    `tagged:      ${pct(one(db, "select count(*) as n from tracks t where exists (select 1 from track_artists ta join tags g on g.entity = 'artist' and g.entity_id = ta.artist_id where ta.track_id = t.id)"))} via artist, ${pct(one(db, "select count(distinct entity_id) as n from tags where entity = 'track'"))} own`,
+    // CROSS JOIN pins the order, as in fts.ts: left to itself, SQLite walks
+    // every artist tag for each track and the count takes minutes.
+    `tagged:      ${pct(one(db, "select count(*) as n from tracks t where exists (select 1 from track_artists ta cross join tags g on g.entity = 'artist' and g.entity_id = ta.artist_id where ta.track_id = t.id)"))} via artist, ${pct(one(db, "select count(distinct entity_id) as n from tags where entity = 'track'"))} own`,
     `explicit known: ${pct(one(db, 'select count(*) as n from tracks where explicit is not null'))}`,
     `lyrics:      ${pct(one(db, "select count(*) as n from lyrics where status = 'hit'"))}`,
     `summaries:   ${pct(one(db, "select count(*) as n from summaries where status = 'hit'"))}`,
