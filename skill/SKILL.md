@@ -61,7 +61,7 @@ A search runs a quick sync first when the index is more than 12 hours old. Its p
 
 ## Workflow
 
-0. A Friday theme is a thread where coworkers post songs. When the user names songs that are already posted, find each one's track ID with `ft search artist <name>` and pass it as `--posted <id>` to every `ft theme` call and to `ft playlist create`. Searches then leave the song out in every version. Check songs you add by hand against the posted list yourself.
+0. A Friday theme is a thread where coworkers post songs. When the user names songs that are already posted, find each one's track ID with `ft search artist <name>` and pass it as `--posted <id>` to every `ft theme` call and to `ft playlist create`. Searches then leave out every version by the same artist. Songs by other artists with the same title stay, marked `title of a posted song` in `via`: judge whether each is a cover of the posted song. Check songs you add by hand against the posted list yourself.
 1. Classify the theme. Most themes combine several of these:
    - literal title word ("songs with a color in the title")
    - artist name word ("artists named after animals")

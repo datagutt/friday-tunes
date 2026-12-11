@@ -192,18 +192,34 @@ export interface Candidate {
   readonly signals: ReadonlyArray<string>;
 }
 
-// A posted song is out in every version: a cover of a song a coworker
-// already posted would repeat it in the thread.
+// A posted song is out in every recording by its artist: remasters, live
+// takes and edits would repeat it in the thread. Titles alone say too
+// little, since "Angels" by The xx and by Robbie Williams are different
+// songs, so a same-titled track by another artist stays and is marked for
+// the agent to judge; it may be a cover.
+const PRIMARY_ARTIST = `select a.name_norm from track_artists ta
+  join artists a on a.id = ta.artist_id
+  where ta.track_id = ? order by ta.position limit 1`;
+
 const postedSongs = (db: Database, ids: ReadonlyArray<number>) => {
   const title = db.query<{ title: string }, [number]>(
     'select title from tracks where id = ?',
   );
-  return new Set(
-    ids.flatMap((id) => {
-      const row = title.get(id);
-      return row ? [songKey(row.title)] : [];
-    }),
-  );
+  const artist = db.query<{ name_norm: string }, [number]>(PRIMARY_ARTIST);
+  const songs = new Map<string, Set<string>>();
+  for (const id of ids) {
+    const row = title.get(id);
+    if (!row) continue;
+    const key = songKey(row.title);
+    const artists = songs.get(key) ?? new Set<string>();
+    artists.add(artist.get(id)?.name_norm ?? '');
+    songs.set(key, artists);
+  }
+  return {
+    titles: songs,
+    sameArtist: (id: number, key: string) =>
+      songs.get(key)?.has(artist.get(id)?.name_norm ?? '') ?? false,
+  };
 };
 
 // No single signal is reliable: tags are sparse, lyrics, Genius notes and
@@ -288,7 +304,16 @@ export const collectCandidates = (
   return [...found.values()]
     .filter((entry) => !away.has(entry.row.id))
     .map((entry) => ({ ...entry, songKey: songKey(entry.row.title) }))
-    .filter((entry) => !posted.has(entry.songKey));
+    .filter(
+      (entry) =>
+        !posted.titles.has(entry.songKey) ||
+        !posted.sameArtist(entry.row.id, entry.songKey),
+    )
+    .map((entry) =>
+      posted.titles.has(entry.songKey)
+        ? { ...entry, signals: [...entry.signals, 'title of a posted song'] }
+        : entry,
+    );
 };
 
 const scoreCandidate = (

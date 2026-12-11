@@ -305,7 +305,7 @@ test('theme search lists covers under the best ranked version', () => {
   expect(magic[0]?.versions?.map((v) => v.id)).toEqual([cover]);
 });
 
-test('theme search leaves out posted songs in every version', () => {
+test('theme search leaves out posted songs in every version by their artist', () => {
   const options = {
     words: ['magic'],
     tags: [],
@@ -319,7 +319,11 @@ test('theme search leaves out posted songs in every version', () => {
     (r) => r.title,
   );
   expect(titles).not.toContain('Magic');
-  expect(titles).not.toContain('Magic - Live');
+  // Another artist's song with the posted title stays, marked.
+  const cover = themeSearch(db, { ...options, posted: [magic.id] }).find(
+    (r) => r.title === 'Magic - Live',
+  );
+  expect(cover?.signals).toContain('title of a posted song');
 });
 
 test('listening boost favors played and liked tracks', () => {

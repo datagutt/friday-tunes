@@ -7,6 +7,7 @@ import {
   Layer,
   Logger,
   Option,
+  Schema,
 } from 'effect';
 import { Db, DbLive } from './db/db';
 import { embed } from './embed/ollama';
@@ -199,10 +200,15 @@ const themeQueryOptions = {
     Options.repeated,
     Options.withDescription('Match in Last.fm tags. Repeat for several.'),
   ),
-  posted: Options.integer('posted').pipe(
+  // Text with a schema, because Options.integer rejects every value once
+  // repeated ("'1400' is not a integer").
+  posted: Options.text('posted').pipe(
     Options.repeated,
+    Options.withSchema(
+      Schema.mutable(Schema.Array(Schema.NumberFromString.pipe(Schema.int()))),
+    ),
     Options.withDescription(
-      'Track ID of a song coworkers already posted. It and its other versions are left out. Repeat for several.',
+      'Track ID of a song coworkers already posted. Its versions by the same artist are left out, and other songs with its title are marked. Repeat for several.',
     ),
   ),
   ...filterOptions,
