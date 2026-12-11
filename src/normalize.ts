@@ -14,15 +14,25 @@ const base = (value: string) => value.normalize('NFC').toLowerCase();
 
 const squash = (value: string) => value.replace(NON_WORD, ' ').trim();
 
-export const normalizeTitle = (title: string) => {
-  let result = base(title).replace(FEATURING, '');
+const stripEditions = (title: string) => {
+  let result = title.replace(FEATURING, '');
   let previous: string;
   do {
     previous = result;
     result = result.replace(EDITION, '');
   } while (result !== previous);
-  return squash(result.replace(TRAILING_FEATURING, ''));
+  return result.replace(TRAILING_FEATURING, '').trim();
 };
+
+export const normalizeTitle = (title: string) =>
+  squash(stripEditions(base(title)));
+
+// The title as written, without remaster and featuring suffixes. Spotify
+// search finds nothing for "My Sweet Lord - Remastered 2014" when its own
+// title is "My Sweet Lord - 2014 Remaster", but finds both from the bare
+// title.
+export const searchTitle = (title: string) =>
+  stripEditions(title.normalize('NFC'));
 
 export const normalizeArtist = (name: string) => squash(base(name));
 

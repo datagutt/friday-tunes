@@ -4,8 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { Effect, Layer } from 'effect';
 import { Db, DbMemory } from '../src/db/db';
+import { upsertTrack } from '../src/db/library';
 import { Spotify } from '../src/spotify/client';
 import { syncDiscographies } from '../src/spotify/discography';
+import { resolveTracks } from '../src/spotify/resolve';
 import { syncPlaylists } from '../src/spotify/sync';
 import { runWithClock, scriptFetch, testConfig } from './helpers';
 
@@ -164,4 +166,37 @@ test('discography lists albums, then fetches their tracks, keeping progress', as
     pending: { n: 0 },
     listed: { done: 1 },
   });
+});
+
+test('resolves a scrobbled remaster by searching Spotify for the bare title', async () => {
+  const http = scriptFetch([
+    {
+      url: 'q=track%3A%22My+Sweet+Lord%22+artist%3A%22George+Harrison%22',
+      json: {
+        tracks: {
+          items: [
+            {
+              id: 'sweet',
+              name: 'My Sweet Lord - 2014 Remaster',
+              duration_ms: 280_000,
+              artists: [{ id: 'gh', name: 'George Harrison' }],
+            },
+          ],
+        },
+      },
+    },
+  ]);
+
+  const resolved = await runWithClock(
+    Effect.gen(function* () {
+      const db = yield* Db;
+      const id = upsertTrack(db, {
+        title: 'My Sweet Lord - Remastered 2014',
+        artists: [{ name: 'George Harrison' }],
+      });
+      return (yield* resolveTracks([id])).get(id);
+    }).pipe(Effect.provide(layer)),
+  );
+  expect(resolved).toBe('sweet');
+  http.done();
 });

@@ -300,4 +300,11 @@ export const migrations: ReadonlyArray<string> = [
     trained_at integer not null
   );
   `,
+  `
+  -- The resolver searched Spotify with remaster suffixes in the title and
+  -- missed songs Spotify has. Misses are cached for 30 days, so clear them
+  -- to look those songs up again with the bare title.
+  update tracks set resolve_status = null, resolved_at = null
+  where resolve_status = 'miss';
+  `,
 ];

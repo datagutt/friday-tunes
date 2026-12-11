@@ -3,6 +3,7 @@ import {
   matchKey,
   normalizeArtist,
   normalizeTitle,
+  searchTitle,
   songKey,
 } from '../src/normalize';
 
@@ -34,6 +35,18 @@ describe('normalizeTitle', () => {
 
   test('NFD and NFC input give the same key', () => {
     expect(normalizeTitle('Små')).toBe(normalizeTitle('Små'));
+  });
+});
+
+describe('searchTitle', () => {
+  test.each([
+    ['My Sweet Lord - Remastered 2014', 'My Sweet Lord'],
+    ['Good Life (feat. T-Pain)', 'Good Life'],
+    ['Song - Remastered 2009 - Mono', 'Song'],
+    ["Don't Stop Me Now", "Don't Stop Me Now"],
+    ['Where Is My Mind - Live', 'Where Is My Mind - Live'],
+  ])('%p', (input, expected) => {
+    expect(searchTitle(input)).toBe(expected);
   });
 });
 

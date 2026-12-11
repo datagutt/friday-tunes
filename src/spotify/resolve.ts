@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { Db } from '../db/db';
-import { normalizeArtist, normalizeTitle } from '../normalize';
+import { normalizeArtist, normalizeTitle, searchTitle } from '../normalize';
 import { Spotify } from './client';
 import { SearchTracks, type Track } from './schema';
 
@@ -81,7 +81,7 @@ export const resolveTracks = (trackIds: ReadonlyArray<number>) =>
       }
 
       const results = yield* spotify.get(SearchTracks, 'search', {
-        q: `track:${quote(row.title)} artist:${quote(row.artist)}`,
+        q: `track:${quote(searchTitle(row.title))} artist:${quote(row.artist)}`,
         type: 'track',
         limit: 10,
       });
