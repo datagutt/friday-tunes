@@ -80,6 +80,12 @@ const toUris = (trackIds: ReadonlyArray<number>) =>
     return { uris, missing };
   });
 
+// Looks the tracks up on Spotify without touching a playlist, so a
+// proposal can swap a missing song for another version before the user
+// sees it.
+export const checkTracks = (trackIds: ReadonlyArray<number>) =>
+  Effect.map(toUris(trackIds), ({ missing }) => missing);
+
 // Accepts a playlist link, a spotify:playlist: URI or a bare ID.
 export const playlistId = (ref: string) =>
   ref.match(/playlist[/:]([A-Za-z0-9]+)/)?.[1] ?? ref;

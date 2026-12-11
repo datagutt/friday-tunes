@@ -81,6 +81,8 @@ export interface Row {
   readonly spotify_url: string | null;
   readonly plays: number;
   readonly explicit: boolean | null;
+  /** False when a Spotify lookup found no match; null when not looked up. */
+  readonly on_spotify: boolean | null;
   /** Whether women, men or both sing, where the voices step knows. */
   readonly vocals: Vocals | null;
   readonly sources: ReadonlyArray<string>;
@@ -164,6 +166,7 @@ const parseVocals = (query: string): Vocals => {
 
 const ROW_COLUMNS = `
   t.id, t.title, t.album, t.release_year as year, t.spotify_id, t.explicit, t.vocals,
+  case when t.spotify_id is not null then 1 when t.resolve_status = 'miss' then 0 end as on_spotify,
   (select group_concat(name, ', ') from (
     select a.name from track_artists ta join artists a on a.id = ta.artist_id
     where ta.track_id = t.id order by ta.position)) as artists,
@@ -179,9 +182,16 @@ const ROW_COLUMNS = `
 interface RawRow
   extends Omit<
     Row,
-    'sources' | 'tags' | 'spotify_url' | 'about' | 'explicit' | 'never'
+    | 'sources'
+    | 'tags'
+    | 'spotify_url'
+    | 'about'
+    | 'explicit'
+    | 'never'
+    | 'on_spotify'
   > {
   explicit: number | null;
+  on_spotify: number | null;
   never: number;
   sources: string | null;
   tags: string | null;
@@ -199,6 +209,7 @@ const toRow = ({
 }: RawRow): Row => ({
   ...rest,
   explicit: rest.explicit === null ? null : rest.explicit === 1,
+  on_spotify: rest.on_spotify === null ? null : rest.on_spotify === 1,
   never: rest.never === 1,
   artists: rest.artists ?? '',
   spotify_url: rest.spotify_id
@@ -346,6 +357,7 @@ export const formatRow = (row: Row) => {
     row.year,
     row.plays > 0 ? `${row.plays} plays` : null,
     row.explicit ? 'explicit' : null,
+    row.on_spotify === false ? 'not on Spotify' : null,
     row.vocals ? `${row.vocals} vocals` : null,
     row.never ? 'never pick' : null,
     row.sources.join('+') || 'scrobble',

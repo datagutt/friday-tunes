@@ -70,6 +70,7 @@ ft playlist create --name "Magic" --proposed 506,912,786,1404 \
   --vibe "magical, enchanting" --word magic 506 912 786
 ft playlist add https://open.spotify.com/playlist/... 1602 10239
 ft playlist remove https://open.spotify.com/playlist/... 1602
+ft playlist check 1602 10239
 ft stats
 ft eval
 ft learn

@@ -26,6 +26,7 @@ import { authorize } from './spotify/auth';
 import { Spotify } from './spotify/client';
 import {
   changePlaylist,
+  checkTracks,
   createPlaylist,
   type Missing,
   playlistId,
@@ -461,8 +462,26 @@ const playlistChange = (action: 'add' | 'remove') =>
     ),
   );
 
+const playlistCheck = Command.make('check', { ids: trackIds }, ({ ids }) =>
+  checkTracks(ids).pipe(
+    Effect.flatMap((missing) =>
+      Console.log(
+        missing.length
+          ? formatMissing(missing).join('\n')
+          : `All ${new Set(ids).size} tracks are on Spotify.`,
+      ),
+    ),
+    Effect.provide(Spotify.Default),
+  ),
+).pipe(
+  Command.withDescription(
+    'Look tracks up on Spotify without changing a playlist, and list the ones that are not there with other versions.',
+  ),
+);
+
 const playlist = Command.make('playlist').pipe(
   Command.withSubcommands([
+    playlistCheck,
     playlistCreate,
     playlistChange('add'),
     playlistChange('remove'),

@@ -293,7 +293,9 @@ const scoreCandidate = (
 // A song often appears as the original, covers and live versions. Only
 // the best ranked one takes a place in the list; the others ride along,
 // so a playlist does not get the same song three times but the choice
-// stays visible.
+// stays visible. A version Spotify is known not to have gives its place,
+// at its score, to the best version that may be there, since a playlist
+// cannot hold it.
 export const rankCandidates = (
   candidates: ReadonlyArray<Candidate>,
   params: RankParams,
@@ -310,12 +312,21 @@ export const rankCandidates = (
         b.score - a.score || b.candidate.row.plays - a.candidate.row.plays,
     );
   const songs = new Map<string, { row: ThemeRow; versions: ThemeVersion[] }>();
+  const version = ({
+    id,
+    title,
+    artists,
+    plays,
+    sources,
+  }: Row): ThemeVersion => ({ id, title, artists, plays, sources });
   for (const { candidate, score } of ranked) {
     const { row, signals } = candidate;
     const song = songs.get(candidate.songKey);
-    if (song) {
-      const { id, title, artists, plays, sources } = row;
-      song.versions.push({ id, title, artists, plays, sources });
+    if (song && song.row.on_spotify === false && row.on_spotify !== false) {
+      song.versions.push(version(song.row));
+      song.row = { ...row, score: song.row.score, signals };
+    } else if (song) {
+      song.versions.push(version(row));
     } else if (songs.size < limit) {
       songs.set(candidate.songKey, {
         row: { ...row, score: Number(score.toFixed(4)), signals },

@@ -69,3 +69,34 @@ test('taste moves a candidate within its strength', () => {
     ).map((r) => r.id),
   ).toEqual([1, 2]);
 });
+
+test('a version Spotify lacks gives its place to one that may be there', () => {
+  const candidate = (
+    id: number,
+    rank: number,
+    on_spotify: boolean | null,
+  ): Candidate => ({
+    row: {
+      id,
+      title: 'Song',
+      plays: 1,
+      sources: [],
+      on_spotify,
+    } as unknown as Row,
+    songKey: 'song',
+    hits: [{ mode: 'vibe', group: 'vibe', rank }],
+    signals: ['vibe'],
+  });
+  const [row] = rankCandidates(
+    [candidate(1, 0, false), candidate(2, 5, null), candidate(3, 9, true)],
+    RANK_PARAMS,
+    undefined,
+    10,
+  );
+  expect(row?.id).toBe(2);
+  expect(row?.versions?.map((v) => v.id)).toEqual([1, 3]);
+  expect(row?.score).toBe(
+    rankCandidates([candidate(1, 0, false)], RANK_PARAMS, undefined, 10)[0]
+      ?.score,
+  );
+});

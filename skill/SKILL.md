@@ -53,7 +53,8 @@ Read the default text output: a short block per track. It starts with the index'
   - `--proposed`: every track ID you showed the user, including ones they removed. A proposed track left out of the playlist counts as turned down.
   - Theme arguments: the `--vibe`, `--sound`, `--avoid`, `--word`, `--tag`, `--exclude-tag`, `--vocals`, `--clean` and `--source` of the `ft theme` call that found most of the list. When you ran several, pass the most complete one.
 - `ft playlist add <link> <id> ...` and `ft playlist remove <link> <id> ...`: change an existing playlist. The link can be a URL, URI or bare ID. Use these when the user asks for more or fewer songs, instead of creating a new playlist. On a recorded theme, added songs count as kept and removed songs as turned down.
-- For a track that is not on Spotify, the playlist commands list other indexed versions of the same song (`other versions: Creedence Clearwater Revival (28607)`). Offer one of those as a replacement.
+- `ft playlist check <id> ...`: looks the tracks up on Spotify without changing a playlist. Run it on your shortlist before you show it, so every song you propose can go on the playlist.
+- For a track that is not on Spotify, the playlist commands list other indexed versions of the same song (`other versions: Creedence Clearwater Revival (28607)`). Use one of those instead. Rows show `not on Spotify` for tracks an earlier lookup missed, and `ft theme` already lists another version in their place when it has one.
 
 A search runs a quick sync first when the index is more than 12 hours old. Its progress goes to stderr. If Spotify or Last.fm is not authorized, the search warns and uses the existing index.
 
@@ -96,7 +97,7 @@ A search runs a quick sync first when the index is more than 12 hours old. Its p
    - Drop weak literal matches whose word only technically fits. When a song has `versions`, pick the one the user plays or keeps in the library.
    - Aim for 30 to 50 tracks unless the user asks for a different size.
    - Group the tracks into 3 to 6 sub-vibes. Order the groups so the playlist flows.
-5. Show the grouped list as "Title (Artist)". Name the notable songs you left out and why. Ask before you create anything.
+5. Run `ft playlist check` on the shortlist and swap each missing track for another version. Show the grouped list as "Title (Artist)". Name the notable songs you left out and why. Ask before you create anything.
 6. After the user approves, run `ft playlist create` with `--proposed` and the theme arguments. Use the theme as the name, with emojis if the theme had them. Put the theme text and the date in the description. Leave songs coworkers already posted out of `--proposed`: they were not turned down. Return the link. Also list the tracks the command reports as not on Spotify, with the other versions it suggests.
 7. Later changes go through `ft playlist add` and `ft playlist remove` on the same link.
 
