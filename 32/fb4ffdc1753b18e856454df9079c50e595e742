@@ -1,0 +1,14 @@
+src/search/stats.ts
+  h_10d2e54b37dca7 47-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "32fb4ffdc1753b18e856454df9079c50e595e742",
+  "prompts": {},
+  "humans": {
+    "h_10d2e54b37dca7": {
+      "author": "Thomas Lekanger <mail@datagutt.no>"
+    }
+  }
+}
