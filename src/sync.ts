@@ -146,6 +146,12 @@ export const runSync = (options: SyncOptions) =>
     }
     rebuildFts(db);
     rebuildVoices(db);
+    // Without table statistics SQLite guessed a join order that made the
+    // stats tag count take minutes. Optimize gathers them where they are
+    // missing or stale and is close to free otherwise. It runs here, not
+    // on every close, because it writes and a search must not wait on a
+    // running sync's lock.
+    db.run('pragma optimize');
 
     if (failed.length > 0) return yield* new SyncFailed({ steps: failed });
     if (!explicit) {
