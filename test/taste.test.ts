@@ -104,18 +104,18 @@ test('a version Spotify lacks gives its place to one that may be there', () => {
 });
 
 test('artist groups name artists with several matching songs', () => {
-  const row = (id: number, artists: string, plays: number) =>
-    ({ id, title: `Song ${id}`, artists, plays }) as unknown as ThemeRow;
+  const row = (id: number, primary_artist: string, plays: number) =>
+    ({ id, title: `Song ${id}`, primary_artist, plays }) as unknown as ThemeRow;
   const groups = artistGroups([
     row(1, 'Sufjan Stevens', 9),
-    row(2, 'Ghost', 7),
-    row(3, 'Sufjan Stevens, Someone', 5),
-    row(4, 'Ghost', 1),
+    row(2, 'Tyler, The Creator', 7),
+    row(3, 'Sufjan Stevens', 5),
+    row(4, 'Tyler, The Creator', 1),
     row(5, 'Kate Bush', 19),
     row(6, 'Sufjan Stevens', 3),
   ]);
   expect(groups.map((g) => [g.artist, g.rows.length, g.plays])).toEqual([
     ['Sufjan Stevens', 3, 17],
-    ['Ghost', 2, 8],
+    ['Tyler, The Creator', 2, 8],
   ]);
 });

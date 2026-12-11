@@ -105,6 +105,7 @@ describe('search', () => {
     const [row] = search(db, { ...defaults, mode: 'tag', query: 'dreamy' });
     expect(row).toMatchObject({
       artists: 'Desire',
+      primary_artist: 'Desire',
       plays: 3,
       sources: [],
       tags: ['dreamy'],

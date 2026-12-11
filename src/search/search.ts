@@ -75,6 +75,8 @@ export interface Row {
   readonly id: number;
   readonly title: string;
   readonly artists: string;
+  /** The first credited artist; names like "Tyler, The Creator" hold commas. */
+  readonly primary_artist: string;
   readonly album: string | null;
   readonly year: number | null;
   readonly spotify_id: string | null;
@@ -170,6 +172,8 @@ const ROW_COLUMNS = `
   (select group_concat(name, ', ') from (
     select a.name from track_artists ta join artists a on a.id = ta.artist_id
     where ta.track_id = t.id order by ta.position)) as artists,
+  (select a.name from track_artists ta join artists a on a.id = ta.artist_id
+   where ta.track_id = t.id order by ta.position limit 1) as primary_artist,
   (select count(*) from scrobbles sc where sc.track_id = t.id) as plays,
   (select group_concat(distinct source) from track_sources s where s.track_id = t.id) as sources,
   (select group_concat(tag, ', ') from (
@@ -212,6 +216,7 @@ const toRow = ({
   on_spotify: rest.on_spotify === null ? null : rest.on_spotify === 1,
   never: rest.never === 1,
   artists: rest.artists ?? '',
+  primary_artist: rest.primary_artist ?? '',
   spotify_url: rest.spotify_id
     ? `https://open.spotify.com/track/${rest.spotify_id}`
     : null,

@@ -384,7 +384,7 @@ export interface ArtistGroup {
 export const artistGroups = (rows: ReadonlyArray<ThemeRow>, min = 2) => {
   const groups = new Map<string, ThemeRow[]>();
   for (const row of rows) {
-    const artist = row.artists.split(', ')[0] ?? row.artists;
+    const artist = row.primary_artist;
     groups.set(artist, [...(groups.get(artist) ?? []), row]);
   }
   return [...groups.entries()]
