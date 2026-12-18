@@ -45,8 +45,16 @@ import {
 import { setManualVoice, showVoice } from './voices/manual';
 import { VOCALS, VOICES, type Vocals, type Voice } from './voices/voices';
 
+// Console.log from an Effect program cuts piped output off at 64 KiB under
+// Bun (`ft theme --json | jq` failed to parse), while the same text written
+// to a file arrives whole. Waiting for the write callback delivers it all.
+const print = (text: string) =>
+  Effect.async<void>((resume) => {
+    process.stdout.write(`${text}\n`, () => resume(Effect.void));
+  });
+
 const auth = Command.make('auth', {}, () =>
-  authorize.pipe(Effect.zipRight(Console.log('Spotify authorized.'))),
+  authorize.pipe(Effect.zipRight(print('Spotify authorized.'))),
 ).pipe(Command.withDescription('Log in to Spotify in the browser.'));
 
 const sync = Command.make(
@@ -162,7 +170,7 @@ const searchCommand = Command.make(
         vector,
         vocals: Option.getOrUndefined(options.vocals),
       });
-      yield* Console.log(
+      yield* print(
         options.json
           ? JSON.stringify(rows, null, 2)
           : rows.map(formatRow).join('\n') || 'No matches.',
@@ -262,11 +270,11 @@ const themeCommand = Command.make(
         loadRankParams(db),
       );
       if (options.json) {
-        yield* Console.log(JSON.stringify(rows, null, 2));
+        yield* print(JSON.stringify(rows, null, 2));
         return;
       }
       const groups = artistGroups(rows);
-      yield* Console.log(
+      yield* print(
         [
           ...rows.map((r) =>
             [
@@ -301,7 +309,7 @@ const themeCommand = Command.make(
 const evalCommand = Command.make('eval', {}, () =>
   Effect.gen(function* () {
     const db = yield* Db;
-    yield* Console.log(formatReport(yield* runEval(db), trackLabel(db)));
+    yield* print(formatReport(yield* runEval(db), trackLabel(db)));
   }),
 ).pipe(
   Command.withDescription(
@@ -312,7 +320,7 @@ const evalCommand = Command.make('eval', {}, () =>
 const learnCommand = Command.make('learn', {}, () =>
   Effect.gen(function* () {
     const db = yield* Db;
-    yield* Console.log(yield* learn(db));
+    yield* print(yield* learn(db));
   }),
 ).pipe(
   Command.withDescription(
@@ -338,7 +346,7 @@ const voiceCommand = Command.make(
         onNone: () => showVoice(db, artist),
         onSome: (v) => setManualVoice(db, artist, v === 'clear' ? null : v),
       });
-      yield* Console.log(report);
+      yield* print(report);
     }),
 ).pipe(
   Command.withDescription(
@@ -359,7 +367,7 @@ const artistNever = Command.make(
   },
   ({ artist, clear }) =>
     Effect.flatMap(Db, (db) =>
-      Console.log(
+      print(
         Option.match(artist, {
           onNone: () => listNever(db),
           onSome: (name) => setNever(db, name, Option.isNone(clear)),
@@ -377,7 +385,7 @@ const artistCommand = Command.make('artist').pipe(
 );
 
 const statsCommand = Command.make('stats', {}, () =>
-  Effect.flatMap(Db, (db) => Console.log(stats(db))),
+  Effect.flatMap(Db, (db) => print(stats(db))),
 ).pipe(Command.withDescription('Show index coverage and sync ages.'));
 
 const trackIds = Args.integer({ name: 'track-id' }).pipe(Args.atLeast(1));
@@ -444,7 +452,7 @@ const playlistCreate = Command.make(
         kept: options.ids,
         proposed,
       });
-      yield* Console.log(
+      yield* print(
         [
           `Created ${result.url} with ${result.count} tracks.`,
           ...formatMissing(result.missing),
@@ -481,7 +489,7 @@ const playlistChange = (action: 'add' | 'remove') =>
           ),
         ),
         Effect.flatMap((result) =>
-          Console.log(
+          print(
             [
               `${action === 'add' ? 'Added' : 'Removed'} ${result.count} tracks ${action === 'add' ? 'to' : 'from'} ${result.url}.`,
               ...formatMissing(result.missing),
@@ -501,7 +509,7 @@ const playlistChange = (action: 'add' | 'remove') =>
 const playlistCheck = Command.make('check', { ids: trackIds }, ({ ids }) =>
   checkTracks(ids).pipe(
     Effect.flatMap((missing) =>
-      Console.log(
+      print(
         missing.length
           ? formatMissing(missing).join('\n')
           : `All ${new Set(ids).size} tracks are on Spotify.`,
@@ -529,7 +537,7 @@ const scheduleCommand = (
   description: string,
   effect: Effect.Effect<string, Error | ConfigError.ConfigError>,
 ) =>
-  Command.make(name, {}, () => Effect.flatMap(effect, Console.log)).pipe(
+  Command.make(name, {}, () => Effect.flatMap(effect, print)).pipe(
     Command.withDescription(description),
   );
 
