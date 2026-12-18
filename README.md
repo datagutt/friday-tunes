@@ -55,6 +55,7 @@ ft search meaning "written about his father"
 ft search about "cold war"
 ft search about-vibe "anti-war protest songs"
 ft search tag "dream pop" --min-plays 5
+ft search playlist jul
 ft search vibe "enchanted forest, fairytale"
 ft search artist-vibe "indie folk, acoustic, nordic folk"
 ft search year 1990-1999 --exclude-tag metal

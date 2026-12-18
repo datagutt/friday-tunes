@@ -12,6 +12,7 @@ export const MODES = [
   'about',
   'year',
   'vocals',
+  'playlist',
   'vibe',
   'artist-vibe',
   'about-vibe',
@@ -40,6 +41,13 @@ export interface SearchOptions {
   readonly clean?: boolean;
   /** Only tracks whose singers add up to this. Unknown ones are left out. */
   readonly vocals?: Vocals;
+  /**
+   * Playlist mode: search as of this time (ms), leaving out playlists ft
+   * made for themes recorded then or later. ft eval and ft learn replay a
+   * theme as of its creation, so it cannot find its own answer key, or a
+   * later theme's, by playlist name.
+   */
+  readonly asOf?: number;
   /** Query embedding; required for the vibe modes. */
   readonly vector?: Float32Array;
   /**
@@ -151,6 +159,55 @@ export const ftsQuery = (column: string, query: string) => {
 // "hip hop" does not drop a track tagged "hip" and "hop" separately.
 export const tagPhraseQuery = (tags: ReadonlyArray<string>) =>
   `tags : (${tags.map((t) => `"${t.replaceAll('"', '""')}"`).join(' OR ')})`;
+
+// Playlists the user put together and named after what they hold ("jul",
+// "Sea shanties") are curation that no text signal sees: a song without
+// lyrics or a summary still sits in the right playlist. Followed playlists
+// are someone else's naming and stay out. Names are matched word by word,
+// folded like the FTS index, so "Jul" and "jul" agree.
+const nameTokens = (text: string) =>
+  text
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+export const matchingPlaylists = (
+  db: Database,
+  query: string,
+  asOf?: number,
+) => {
+  const terms = query
+    .split(/\s+/)
+    .filter(Boolean)
+    .flatMap((word) => {
+      const prefix = word.endsWith('*');
+      const tokens = nameTokens(prefix ? word.slice(0, -1) : word);
+      return tokens.map((token, i) => ({
+        token,
+        prefix: prefix && i === tokens.length - 1,
+      }));
+    });
+  if (terms.length === 0) throw new Error('Search query is empty');
+  const laterThemes =
+    asOf === undefined
+      ? ''
+      : `and spotify_id not in (select playlist_id from themes
+           where playlist_id is not null and created_at >= ${Math.floor(asOf)})`;
+  return db
+    .query<{ spotify_id: string; name: string }, []>(
+      `select spotify_id, name from playlists where owned = 1 ${laterThemes}`,
+    )
+    .all()
+    .filter(({ name }) => {
+      const tokens = nameTokens(name);
+      return terms.every(({ token, prefix }) =>
+        tokens.some((t) => (prefix ? t.startsWith(token) : t === token)),
+      );
+    })
+    .map((p) => p.spotify_id);
+};
 
 const parseYears = (query: string): [number, number] => {
   const match = query.trim().match(/^(\d{4})(?:\s*-\s*(\d{4}))?$/);
@@ -269,6 +326,15 @@ export const search = (db: Database, options: SearchOptions): Row[] => {
     // song, most played first, for the agent to judge.
     where.push('t.vocals = $mode_vocals');
     params.mode_vocals = parseVocals(options.query);
+  } else if (options.mode === 'playlist') {
+    params.playlists = JSON.stringify(
+      matchingPlaylists(db, options.query, options.asOf),
+    );
+    const inMatching = `s.track_id = t.id and s.source = 'playlist'
+      and s.source_ref in (select value from json_each($playlists))`;
+    where.push(`exists (select 1 from track_sources s where ${inMatching})`);
+    extra = `, (select 'playlist: ' || group_concat(p.name, ', ') from track_sources s
+      join playlists p on p.spotify_id = s.source_ref where ${inMatching}) as match`;
   } else if (options.mode === 'title' && options.substring) {
     where.push("t.title_norm like $like escape '\\'");
     params.like = `%${normalizeTitle(options.query).replace(/[\\%_]/g, '\\$&')}%`;

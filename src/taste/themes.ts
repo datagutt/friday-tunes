@@ -41,6 +41,8 @@ export interface RecordedTheme {
   readonly query: ThemeQuery;
   readonly kept: ReadonlyArray<number>;
   readonly dropped: ReadonlyArray<number>;
+  /** When the theme was recorded, in ms. */
+  readonly createdAt: number;
 }
 
 export const unknownTracks = (db: Database, ids: ReadonlyArray<number>) => {
@@ -115,11 +117,11 @@ export const loadThemes = (db: Database): RecordedTheme[] => {
     'select track_id, verdict from theme_tracks where theme_id = ? order by track_id',
   );
   return db
-    .query<{ id: number; name: string; query: string }, []>(
-      'select id, name, query from themes order by created_at, id',
+    .query<{ id: number; name: string; query: string; created_at: number }, []>(
+      'select id, name, query, created_at from themes order by created_at, id',
     )
     .all()
-    .map(({ id, name, query }) => {
+    .map(({ id, name, query, created_at }) => {
       const rows = verdicts.all(id);
       const pick = (v: string) =>
         rows.filter((r) => r.verdict === v).map((r) => r.track_id);
@@ -129,6 +131,7 @@ export const loadThemes = (db: Database): RecordedTheme[] => {
         query: Schema.decodeUnknownSync(QueryJson)(query),
         kept: pick('kept'),
         dropped: pick('dropped'),
+        createdAt: created_at,
       };
     });
 };

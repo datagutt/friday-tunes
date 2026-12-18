@@ -411,3 +411,91 @@ test('theme search drops tracks closer to an avoided theme than to the vibe', ()
     }),
   ).toThrow();
 });
+
+// A fresh database, so the playlists here do not change the shared one.
+const playlistFixture = () => {
+  const pdb = openDatabase(':memory:', SQLITE_LIB);
+  const playlist = (id: string, name: string, owned = 1) =>
+    pdb
+      .query(
+        "insert into playlists (spotify_id, name, owned, status) values (?, ?, ?, 'ok')",
+      )
+      .run(id, name, owned);
+  playlist('jul', 'Jul');
+  playlist('xmas', 'indie christmas');
+  playlist('friday', 'Friday christmas');
+  playlist('followed', 'Christmas Hardstyle', 0);
+  pdb
+    .query(
+      "insert into themes (name, playlist_id, created_at) values ('Friday christmas', 'friday', 0)",
+    )
+    .run();
+  const track = (title: string, playlists: string[], plays = 0) => {
+    const id = upsertTrack(pdb, { title, artists: [{ name: title }] });
+    for (const p of playlists) addSource(pdb, id, 'playlist', p);
+    for (let ts = 0; ts < plays; ts++)
+      pdb
+        .query('insert into scrobbles (played_at, track_id) values (?, ?)')
+        .run(ts, id);
+    return id;
+  };
+  track('Snill i år', ['jul', 'xmas'], 84);
+  track('Hjem til deg', ['jul'], 61);
+  track('Ho Hey', ['xmas']);
+  track('Only on Friday', ['friday']);
+  track('Hardstyle Bells', ['followed']);
+  rebuildFts(pdb);
+  return pdb;
+};
+
+test('playlist mode matches words in playlist names and skips theme playlists', () => {
+  const pdb = playlistFixture();
+  const find = (query: string, asOf?: number) =>
+    search(pdb, { ...defaults, mode: 'playlist', query, asOf });
+  // Most played first; case and word boundaries as in FTS.
+  expect(find('jul').map((r) => r.title)).toEqual([
+    'Snill i år',
+    'Hjem til deg',
+  ]);
+  expect(find('ju')).toEqual([]);
+  expect(find('ju*')).toHaveLength(2);
+  // A followed playlist is someone else's naming. A playlist ft made for
+  // a recorded theme is fair evidence for later themes, but a replay as of
+  // that theme must not see it: it is the answer key.
+  expect(find('christmas').map((r) => r.title)).toEqual([
+    'Snill i år',
+    'Ho Hey',
+    'Only on Friday',
+  ]);
+  expect(find('christmas', 1).map((r) => r.title)).toContain('Only on Friday');
+  expect(find('christmas', 0).map((r) => r.title)).toEqual([
+    'Snill i år',
+    'Ho Hey',
+  ]);
+  expect(find('christmas')[0]?.match).toBe('playlist: indie christmas');
+});
+
+test('theme search counts matching playlists as one piece of evidence', () => {
+  const pdb = playlistFixture();
+  const rows = themeSearch(
+    pdb,
+    {
+      words: ['jul', 'christmas'],
+      tags: [],
+      source: 'any',
+      minPlays: 0,
+      limit: 10,
+      asOf: 0,
+    },
+    DEFAULT_RANK_PARAMS,
+  );
+  expect(rows.map((r) => r.title)).toEqual([
+    'Snill i år',
+    'Hjem til deg',
+    'Ho Hey',
+  ]);
+  expect(rows[0]?.signals).toEqual(['playlist:jul', 'playlist:christmas']);
+  // In two matching playlists, yet scored as a single top hit.
+  const fit = rows[0] ? rows[0].score / listeningBoost(rows[0]) : 0;
+  expect(fit).toBeCloseTo(DEFAULT_RANK_PARAMS.weights.playlist / 61, 3);
+});

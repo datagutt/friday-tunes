@@ -34,6 +34,7 @@ const DEPTH = {
   meaning: 50,
   about: 100,
   tag: 200,
+  playlist: 200,
 } satisfies Partial<Record<Mode, number>>;
 
 export type SignalMode = keyof typeof DEPTH;
@@ -57,7 +58,8 @@ export interface RankParams {
 // The vibe signals carry a theme's mood and count double. Genius notes
 // hold release dates and chart trivia, where month and season words match
 // by accident. Summaries are short and on topic, so a word in one is
-// better evidence than a word in the lyrics.
+// better evidence than a word in the lyrics. A playlist the user named
+// after the theme is their own curation and counts like a vibe.
 //
 // A playlist is played to a room of coworkers, so a song the user knows
 // beats an equally fitting one they never listened to. The boost grows
@@ -78,6 +80,7 @@ export const DEFAULT_RANK_PARAMS: RankParams = {
     meaning: 0.5,
     about: 1,
     tag: 1,
+    playlist: 2,
   },
   playsBoost: 0.08,
   likedBoost: 0.1,
@@ -126,6 +129,8 @@ export interface ThemeOptions {
   readonly source: SourceFilter;
   readonly minPlays: number;
   readonly limit: number;
+  /** Replays only: see SearchOptions.asOf. */
+  readonly asOf?: number;
 }
 
 // One embedding call for all queries.
@@ -265,6 +270,7 @@ export const collectCandidates = (
       minPlays: options.minPlays,
       substring: false,
       excludeTags: options.excludeTags,
+      asOf: options.asOf,
       clean: options.clean,
       vocals: options.vocals,
       ...vectors,
@@ -304,6 +310,9 @@ export const collectCandidates = (
     }
   }
   for (const tag of options.tags) run('tag', tag, `tag:${tag}`);
+  // One group for every word: a song in two matching playlists, or in one
+  // that matches two words, is still one piece of evidence.
+  for (const word of options.words) run('playlist', word, 'playlist');
 
   const away =
     options.vector && avoidVectors.length > 0

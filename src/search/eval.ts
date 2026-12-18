@@ -119,6 +119,7 @@ export const replayTheme = (db: Database, theme: RecordedTheme) =>
         ...vectors,
         minPlays: 0,
         limit: DEPTH,
+        asOf: theme.createdAt,
       }),
   );
 

@@ -202,7 +202,7 @@ const themeQueryOptions = {
   words: Options.text('word').pipe(
     Options.repeated,
     Options.withDescription(
-      'Match in titles, lyrics and Genius notes. Repeat for several.',
+      'Match in titles, lyrics, Genius notes, summaries and the names of your own playlists. Repeat for several.',
     ),
   ),
   tags: Options.text('tag').pipe(
