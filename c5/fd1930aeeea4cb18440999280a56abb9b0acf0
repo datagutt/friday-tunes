@@ -1,0 +1,33 @@
+README.md
+  s_abbf4bb4c7596c::t_63cec281b095d9 58
+skill/SKILL.md
+  s_abbf4bb4c7596c::t_f938fafc2f166a 28,36
+src/cli.ts
+  s_abbf4bb4c7596c::t_f45379e1b35796 205
+src/search/eval.ts
+  s_abbf4bb4c7596c::t_7fcf1ff46efc43 122
+src/search/search.ts
+  s_abbf4bb4c7596c::t_68439bafa2227b 15,44-50,163-211,329-337
+src/search/theme.ts
+  s_abbf4bb4c7596c::t_00127b7d3fb1ea 37,61-62,83,132-133,273,313-315
+src/taste/themes.ts
+  s_abbf4bb4c7596c::t_b75c6a14873113 44-45,120-121,124,134
+test/search.test.ts
+  s_abbf4bb4c7596c::t_1612c09356d9bd 414-501
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c5fd1930aeeea4cb18440999280a56abb9b0acf0",
+  "prompts": {},
+  "sessions": {
+    "s_abbf4bb4c7596c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d2b80be-3317-4cd9-a650-dff9c23b39d7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Thomas Lekanger <mail@datagutt.no>"
+    }
+  }
+}
