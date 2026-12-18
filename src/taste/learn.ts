@@ -11,6 +11,7 @@ import {
 } from '../search/eval';
 import {
   type Candidate,
+  MIN_SIGNAL_WEIGHT,
   type RankParams,
   rankCandidates,
   SIGNAL_MODES,
@@ -64,7 +65,7 @@ interface Knob {
 
 // Each grid holds the current value, so the search can always stay put.
 // Only the ratios between signal weights matter.
-const WEIGHT_GRID = [0, 0.25, 0.5, 1, 1.5, 2, 3, 4];
+const WEIGHT_GRID = [MIN_SIGNAL_WEIGHT, 1, 1.5, 2, 3, 4];
 const KNOBS: ReadonlyArray<Knob> = [
   ...SIGNAL_MODES.map(
     (mode): Knob => ({

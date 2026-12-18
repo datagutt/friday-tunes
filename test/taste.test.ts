@@ -5,6 +5,7 @@ import {
   artistGroups,
   type Candidate,
   DEFAULT_RANK_PARAMS,
+  MIN_SIGNAL_WEIGHT,
   rankCandidates,
   type ThemeRow,
 } from '../src/search/theme';
@@ -137,11 +138,21 @@ test('saved ranking weights load back, with defaults for unknown signals', () =>
   expect(loadRankParams(db)).toEqual(DEFAULT_RANK_PARAMS);
   const learned = {
     ...DEFAULT_RANK_PARAMS,
-    weights: { ...DEFAULT_RANK_PARAMS.weights, title: 2, lyrics: 0 },
+    weights: { ...DEFAULT_RANK_PARAMS.weights, title: 2, lyrics: 0.5 },
     playsBoost: 0.16,
   };
   saveRankParams(db, learned, 8);
   expect(loadRankParams(db)).toEqual(learned);
+
+  // A save from before the floor can switch a signal off; it loads at the
+  // floor instead.
+  saveRankParams(
+    db,
+    { ...learned, weights: { ...learned.weights, about: 0 } },
+    8,
+  );
+  expect(loadRankParams(db).weights.about).toBe(MIN_SIGNAL_WEIGHT);
+  saveRankParams(db, learned, 8);
 
   // Weights saved before a signal existed: it keeps its default.
   const { tag: _, ...older } = learned.weights;

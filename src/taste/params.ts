@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite';
 import { Schema } from 'effect';
 import {
   DEFAULT_RANK_PARAMS,
+  MIN_SIGNAL_WEIGHT,
   type RankParams,
   SIGNAL_MODES,
 } from '../search/theme';
@@ -16,7 +17,8 @@ const Stored = Schema.parseJson(
 );
 
 // The weights ft learn saved, or the defaults. A signal added after the
-// save keeps its default weight, and one removed since is ignored.
+// save keeps its default weight, and one removed since is ignored. Saves
+// from before the floor existed can hold weights below it.
 export const loadRankParams = (db: Database): RankParams => {
   const row = db
     .query<{ params: string }, []>(
@@ -29,7 +31,10 @@ export const loadRankParams = (db: Database): RankParams => {
     weights: Object.fromEntries(
       SIGNAL_MODES.map((mode) => [
         mode,
-        stored.weights[mode] ?? DEFAULT_RANK_PARAMS.weights[mode],
+        Math.max(
+          MIN_SIGNAL_WEIGHT,
+          stored.weights[mode] ?? DEFAULT_RANK_PARAMS.weights[mode],
+        ),
       ]),
     ) as RankParams['weights'],
     playsBoost: stored.playsBoost,

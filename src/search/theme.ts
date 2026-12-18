@@ -39,6 +39,13 @@ const DEPTH = {
 export type SignalMode = keyof typeof DEPTH;
 export const SIGNAL_MODES = Object.keys(DEPTH) as ReadonlyArray<SignalMode>;
 
+// ft learn fits weights on a handful of themes. A weight of 0 would let
+// those few themes switch a signal off for every later theme, so a song
+// whose summary says Christmas could count for nothing on a Christmas
+// theme. Weights only matter as ratios, so this floor keeps every signal
+// at an eighth of the strongest at worst.
+export const MIN_SIGNAL_WEIGHT = 0.5;
+
 export interface RankParams {
   /** Scales each signal's RRF score. */
   readonly weights: Readonly<Record<SignalMode, number>>;
